@@ -1,4 +1,4 @@
-name: Validate Godot project
+name: Validate and build SURVIVAL KING
 
 on:
   push:
@@ -7,8 +7,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  validate:
+  validate-and-build:
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.3
@@ -21,9 +24,24 @@ jobs:
           test -f project.godot
           test -f main.tscn
           test -f scripts/main.gd
+          test -f export_presets.cfg
 
       - name: Import and parse project
         run: godot --headless --editor --path . --quit
 
       - name: Run game briefly
         run: timeout 15s godot --headless --path . --quit-after 5
+
+      - name: Export Android APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/SURVIVAL_KING.apk
+          test -s build/SURVIVAL_KING.apk
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SURVIVAL-KING-Android-APK
+          path: build/SURVIVAL_KING.apk
+          if-no-files-found: error
+          retention-days: 1
