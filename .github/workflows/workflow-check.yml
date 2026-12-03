@@ -1,0 +1,13 @@
+name: "SURVIVAL KING workflow check"
+
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  workflow-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm workflow starts
+        run: echo "GitHub Actions runner started successfully"
