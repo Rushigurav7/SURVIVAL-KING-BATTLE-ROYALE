@@ -46,6 +46,14 @@ var eliminations := 0
 var headshot_count := 0
 var enemies: Array[Node3D] = []
 var move_vector := Vector2.ZERO
+var stamina := 100.0
+var sprinting := false
+var crouching := false
+var sliding_timer := 0.0
+var ping_marker: MeshInstance3D
+var ping_timer := 0.0
+var kill_feed: Label
+var movement_button_layer: CanvasLayer
 var hud_label: Label
 var message_label: Label
 var fire_timer := 0.0
@@ -915,6 +923,42 @@ func _build_hud() -> void:
 	_bind_move_button(left, Vector2(-1, 0))
 	_bind_move_button(right, Vector2(1, 0))
 
+	var sprint_button := _make_control_button(layer, "SPRINT", Vector2(300, -125))
+	sprint_button.custom_minimum_size = Vector2(100, 55)
+	sprint_button.offset_right = 400
+	sprint_button.offset_bottom = -70
+	sprint_button.button_down.connect(func(): sprinting = true)
+	sprint_button.button_up.connect(func(): sprinting = false)
+	var jump_button := _make_control_button(layer, "JUMP", Vector2(300, -195))
+	jump_button.custom_minimum_size = Vector2(100, 55)
+	jump_button.offset_right = 400
+	jump_button.offset_bottom = -140
+	jump_button.pressed.connect(_jump_player)
+	var crouch_button := _make_control_button(layer, "CROUCH", Vector2(410, -125))
+	crouch_button.custom_minimum_size = Vector2(100, 55)
+	crouch_button.offset_right = 510
+	crouch_button.offset_bottom = -70
+	crouch_button.pressed.connect(_toggle_crouch)
+	var slide_button := _make_control_button(layer, "SLIDE", Vector2(410, -195))
+	slide_button.custom_minimum_size = Vector2(100, 55)
+	slide_button.offset_right = 510
+	slide_button.offset_bottom = -140
+	slide_button.pressed.connect(_slide_player)
+	var melee_button := _make_control_button(layer, "MELEE", Vector2(520, -125))
+	melee_button.custom_minimum_size = Vector2(100, 55)
+	melee_button.offset_right = 620
+	melee_button.offset_bottom = -70
+	melee_button.pressed.connect(_melee_attack)
+	var ping_button := _make_control_button(layer, "PING", Vector2(520, -195))
+	ping_button.custom_minimum_size = Vector2(100, 55)
+	ping_button.offset_right = 620
+	ping_button.offset_bottom = -140
+	ping_button.pressed.connect(_place_ping)
+	kill_feed = Label.new()
+	kill_feed.position = Vector2(18, 180)
+	kill_feed.add_theme_font_size_override("font_size", 18)
+	layer.add_child(kill_feed)
+
 	ability_button = Button.new()
 	ability_button.text = "ABILITY"
 	ability_button.custom_minimum_size = Vector2(120, 58)
@@ -1020,22 +1064,37 @@ func _physics_process(delta: float) -> void:
 		input_dir = move_vector
 	input_dir = input_dir.normalized()
 	var direction := Vector3(input_dir.x, 0, input_dir.y)
+	stamina = minf(100.0, stamina + (12.0 if not sprinting else 0.0) * delta)
+	sliding_timer = maxf(0.0, sliding_timer - delta)
+	ping_timer = maxf(0.0, ping_timer - delta)
+	if ping_timer <= 0.0 and is_instance_valid(ping_marker):
+		ping_marker.queue_free()
+		ping_marker = null
 	speed_boost_timer = maxf(0.0, speed_boost_timer - delta)
 	damage_boost_timer = maxf(0.0, damage_boost_timer - delta)
 	shield_boost_timer = maxf(0.0, shield_boost_timer - delta)
 	smoke_cloud_timer = maxf(0.0, smoke_cloud_timer - delta)
 	var speed_multiplier := 1.8 if (str(selected_character.get("ability_type", "")) == "speed_burst" and ability_active_timer > 0.0) or speed_boost_timer > 0.0 else 1.0
+	if sprinting and stamina > 0.0 and direction.length() > 0.1 and not crouching:
+		speed_multiplier *= 1.65
+		stamina = maxf(0.0, stamina - 22.0 * delta)
+	if crouching:
+		speed_multiplier *= 0.5
+	if sliding_timer > 0.0:
+		speed_multiplier = 2.4
 	if in_vehicle:
 		speed_multiplier = 2.8
 	player.velocity.x = direction.x * MOVE_SPEED * speed_multiplier
 	player.velocity.z = direction.z * MOVE_SPEED * speed_multiplier
 	if landing_in_progress:
 		player.velocity.y = -PARACHUTE_DESCENT_SPEED
+	elif sliding_timer > 0.0:
+		player.velocity.y = 0.0
+	elif not player.is_on_floor():
+		player.velocity.y -= 20.0 * delta
 	else:
-		if not player.is_on_floor():
-			player.velocity.y -= 20.0 * delta
-		else:
-			player.velocity.y = 0.0
+		player.velocity.y = 0.0
+	# Movement and action state are handled before collision resolution.
 	player.move_and_slide()
 	if landing_in_progress and player.is_on_floor():
 		_finish_landing()
@@ -1090,6 +1149,80 @@ func _update_enemy_ai(delta: float) -> void:
 				message_label.text = "YOU ARE DOWN! TEAMMATE IS RESCUING YOU"
 				return
 
+
+func _jump_player() -> void:
+	if not game_started or game_over or landing_in_progress or not player.is_on_floor():
+		return
+	player.velocity.y = 8.0
+	message_label.text = "JUMP!"
+
+func _toggle_crouch() -> void:
+	if not game_started or game_over or sliding_timer > 0.0:
+		return
+	crouching = not crouching
+	message_label.text = "CROUCH MODE" if crouching else "STANDING"
+
+func _slide_player() -> void:
+	if not game_started or game_over or landing_in_progress or not player.is_on_floor() or stamina < 20.0:
+		message_label.text = "NEED 20 STAMINA TO SLIDE"
+		return
+	stamina -= 20.0
+	crouching = true
+	sliding_timer = 0.8
+	message_label.text = "SLIDING!"
+
+func _melee_attack() -> void:
+	if not game_started or game_over or landing_in_progress:
+		return
+	var nearest: Node3D = null
+	var nearest_distance := 2.5
+	for enemy in enemies:
+		if is_instance_valid(enemy):
+			var distance := player.global_position.distance_to(enemy.global_position)
+			if distance < nearest_distance:
+				nearest = enemy
+				nearest_distance = distance
+	if nearest == null:
+		message_label.text = "NO ENEMY CLOSE ENOUGH"
+		return
+	var remaining_hp := maxi(0, int(nearest.get_meta("hp", 100)) - 25)
+	nearest.set_meta("hp", remaining_hp)
+	message_label.text = "MELEE HIT! -25 HP"
+	if remaining_hp <= 0:
+		if training_mode:
+			nearest.set_meta("hp", 100)
+			nearest.position = Vector3(randf_range(-18, 18), 0.95, randf_range(-22, -8))
+		else:
+			enemies.erase(nearest)
+			nearest.queue_free()
+		eliminations += 1
+		if kill_feed:
+			kill_feed.text = "MELEE ELIMINATION +10 DIAMONDS"
+		diamonds += 10
+		_save_wallet()
+	_update_hud()
+
+func _place_ping() -> void:
+	if not game_started or game_over:
+		return
+	if is_instance_valid(ping_marker):
+		ping_marker.queue_free()
+	ping_marker = MeshInstance3D.new()
+	var ping_mesh := CylinderMesh.new()
+	ping_mesh.top_radius = 0.65
+	ping_mesh.bottom_radius = 0.65
+	ping_mesh.height = 0.12
+	ping_marker.mesh = ping_mesh
+	var ping_mat := StandardMaterial3D.new()
+	ping_mat.albedo_color = Color(1.0, 0.75, 0.05)
+	ping_mat.emission_enabled = true
+	ping_mat.emission = Color(1.0, 0.55, 0.0)
+	ping_marker.material_override = ping_mat
+	ping_marker.position = player.global_position + Vector3(0, 0.12, -8)
+	add_child(ping_marker)
+	ping_timer = 10.0
+	message_label.text = "LOCATION PINGED FOR 10 SECONDS"
+
 func _fire() -> void:
 	if game_over or not game_started or landing_in_progress or reloading or fire_timer > 0.0:
 		return
@@ -1130,6 +1263,8 @@ func _fire() -> void:
 			diamonds += 10
 			_save_wallet()
 			message_label.text = "%s! TARGET ELIMINATED +10 DIAMONDS" % ("HEADSHOT" if is_headshot else "BODY SHOT")
+			if kill_feed:
+				kill_feed.text = "ELIMINATED TARGET +10 DIAMONDS"
 		else:
 			message_label.text = "%s %s! -%d HP | ENEMY HP: %d" % [str(weapon.get("name", "WEAPON")), "HEADSHOT" if is_headshot else "BODY HIT", applied_damage, remaining_hp]
 	else:
@@ -1467,7 +1602,7 @@ func _update_drop_location_button() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nHELMET: %d\\nBACKPACK: %d (AMMO CAP %d)\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nBOOSTS: S%.0f D%.0f SH%.0f\\nSMOKE: %d ARMOR KITS: %d\\nUPGRADES: W%d MAG%d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, helmet_durability, backpack_level, reserve_ammo_capacity, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, speed_boost_timer, damage_boost_timer, shield_boost_timer, smoke_grenades, armor_repair_kits, weapon_damage_level, extended_mag_level, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nCOMPASS: %s\\nSTAMINA: %.0f%%\\nMOVE: %s\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nHELMET: %d\\nBACKPACK: %d (AMMO CAP %d)\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nBOOSTS: S%.0f D%.0f SH%.0f\\nSMOKE: %d ARMOR KITS: %d\\nUPGRADES: W%d MAG%d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % ["N" if absf(player.rotation.y) < 0.785 else ("E" if player.rotation.y > 0.785 and player.rotation.y < 2.356 else ("S" if absf(player.rotation.y) >= 2.356 else "W")), stamina, "SLIDING" if sliding_timer > 0.0 else ("CROUCH" if crouching else ("SPRINT" if sprinting and stamina > 0.0 else "NORMAL")), safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, helmet_durability, backpack_level, reserve_ammo_capacity, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, speed_boost_timer, damage_boost_timer, shield_boost_timer, smoke_grenades, armor_repair_kits, weapon_damage_level, extended_mag_level, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
