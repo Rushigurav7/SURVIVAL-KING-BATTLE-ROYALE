@@ -32,6 +32,16 @@ var helmet_durability := 0
 var backpack_level := 0
 var reserve_ammo_capacity := 180
 var loot_button: Button
+var speed_boost_timer := 0.0
+var damage_boost_timer := 0.0
+var shield_boost_timer := 0.0
+var smoke_grenades := 1
+var smoke_cloud_timer := 0.0
+var weapon_damage_level := 0
+var armor_repair_kits := 1
+var extended_mag_level := 0
+var smoke_button: Button
+var armor_repair_button: Button
 var eliminations := 0
 var headshot_count := 0
 var enemies: Array[Node3D] = []
@@ -854,6 +864,34 @@ func _build_hud() -> void:
 	layer.add_child(loot_button)
 	loot_button.pressed.connect(_pickup_ground_loot)
 
+	smoke_button = Button.new()
+	smoke_button.text = "SMOKE"
+	smoke_button.custom_minimum_size = Vector2(105, 50)
+	smoke_button.anchor_left = 0.0
+	smoke_button.anchor_top = 1.0
+	smoke_button.anchor_right = 0.0
+	smoke_button.anchor_bottom = 1.0
+	smoke_button.offset_left = 160
+	smoke_button.offset_top = -440
+	smoke_button.offset_right = 270
+	smoke_button.offset_bottom = -385
+	layer.add_child(smoke_button)
+	smoke_button.pressed.connect(_use_smoke_grenade)
+
+	armor_repair_button = Button.new()
+	armor_repair_button.text = "REPAIR ARMOR"
+	armor_repair_button.custom_minimum_size = Vector2(130, 50)
+	armor_repair_button.anchor_left = 0.0
+	armor_repair_button.anchor_top = 1.0
+	armor_repair_button.anchor_right = 0.0
+	armor_repair_button.anchor_bottom = 1.0
+	armor_repair_button.offset_left = 160
+	armor_repair_button.offset_top = -380
+	armor_repair_button.offset_right = 295
+	armor_repair_button.offset_bottom = -325
+	layer.add_child(armor_repair_button)
+	armor_repair_button.pressed.connect(_repair_armor)
+
 	var reload_button := Button.new()
 	reload_button.text = "RELOAD"
 	reload_button.custom_minimum_size = Vector2(100, 55)
@@ -982,7 +1020,11 @@ func _physics_process(delta: float) -> void:
 		input_dir = move_vector
 	input_dir = input_dir.normalized()
 	var direction := Vector3(input_dir.x, 0, input_dir.y)
-	var speed_multiplier := 1.8 if str(selected_character.get("ability_type", "")) == "speed_burst" and ability_active_timer > 0.0 else 1.0
+	speed_boost_timer = maxf(0.0, speed_boost_timer - delta)
+	damage_boost_timer = maxf(0.0, damage_boost_timer - delta)
+	shield_boost_timer = maxf(0.0, shield_boost_timer - delta)
+	smoke_cloud_timer = maxf(0.0, smoke_cloud_timer - delta)
+	var speed_multiplier := 1.8 if (str(selected_character.get("ability_type", "")) == "speed_burst" and ability_active_timer > 0.0) or speed_boost_timer > 0.0 else 1.0
 	if in_vehicle:
 		speed_multiplier = 2.8
 	player.velocity.x = direction.x * MOVE_SPEED * speed_multiplier
@@ -1026,6 +1068,10 @@ func _update_enemy_ai(delta: float) -> void:
 			enemy.look_at(Vector3(player.global_position.x, enemy.global_position.y, player.global_position.z))
 		elif enemy_attack_timer <= 0.0:
 			var incoming_damage := ENEMY_DAMAGE
+			if smoke_cloud_timer > 0.0:
+				continue
+			if shield_boost_timer > 0.0:
+				incoming_damage = int(ceil(float(incoming_damage) * 0.5))
 			if helmet_durability > 0:
 				var helmet_absorb := mini(helmet_durability, int(ceil(float(incoming_damage) * 0.2)))
 				helmet_durability -= helmet_absorb
@@ -1066,6 +1112,9 @@ func _fire() -> void:
 		var is_headshot := randf() < 0.20
 		var base_damage := int(weapon.get("damage", 25))
 		var applied_damage := base_damage * 2 if is_headshot else base_damage
+		if damage_boost_timer > 0.0:
+			applied_damage = int(ceil(float(applied_damage) * 1.5))
+		applied_damage = int(ceil(float(applied_damage) * (1.0 + float(weapon_damage_level) * 0.1)))
 		var remaining_hp := maxi(0, int(closest.get_meta("hp", 100)) - applied_damage)
 		closest.set_meta("hp", remaining_hp)
 		if is_headshot:
@@ -1208,7 +1257,7 @@ func _spawn_ground_loot() -> void:
 	if loot_spawned or training_mode:
 		return
 	loot_spawned = true
-	var loot_kinds := ["WEAPON", "MEDKIT", "GRENADE", "ARMOR", "HELMET", "BACKPACK", "AMMO", "WEAPON", "MEDKIT", "ARMOR"]
+	var loot_kinds := ["WEAPON", "MEDKIT", "GRENADE", "ARMOR", "HELMET", "BACKPACK", "AMMO", "SPEED", "DAMAGE", "SHIELD", "SMOKE", "ARMOR_KIT", "HELMET_KIT", "EXT_MAG", "WEAPON_UPGRADE"]
 	for i in range(loot_kinds.size()):
 		var kind: String = loot_kinds[i]
 		var loot := Node3D.new()
@@ -1218,6 +1267,9 @@ func _spawn_ground_loot() -> void:
 		loot.position = player.global_position + Vector3(cos(angle) * distance, 0.55, sin(angle) * distance)
 		loot.set_meta("kind", kind)
 		loot.set_meta("value", randi_range(0, weapon_catalog.size() - 1) if kind == "WEAPON" else 0)
+		var rarity_roll := randf()
+		var rarity := "COMMON" if rarity_roll < 0.55 else ("RARE" if rarity_roll < 0.82 else ("EPIC" if rarity_roll < 0.96 else "LEGENDARY"))
+		loot.set_meta("rarity", rarity)
 		var mesh_instance := MeshInstance3D.new()
 		var material := StandardMaterial3D.new()
 		var loot_mesh: Mesh
@@ -1254,14 +1306,39 @@ func _spawn_ground_loot() -> void:
 				pack_box.size = Vector3(0.55, 0.7, 0.35)
 				loot_mesh = pack_box
 				material.albedo_color = Color(0.65, 0.28, 0.12)
-			"AMMO":
+			"AMMO", "ARMOR_KIT", "HELMET_KIT", "EXT_MAG", "WEAPON_UPGRADE":
 				var ammo_box := BoxMesh.new()
 				ammo_box.size = Vector3(0.7, 0.35, 0.45)
 				loot_mesh = ammo_box
 				material.albedo_color = Color(0.95, 0.68, 0.12)
+			"SPEED":
+				var speed_orb := SphereMesh.new()
+				speed_orb.radius = 0.32
+				speed_orb.height = 0.64
+				loot_mesh = speed_orb
+				material.albedo_color = Color(0.1, 0.85, 1.0)
+			"DAMAGE":
+				var damage_orb := SphereMesh.new()
+				damage_orb.radius = 0.32
+				damage_orb.height = 0.64
+				loot_mesh = damage_orb
+				material.albedo_color = Color(1.0, 0.25, 0.12)
+			"SHIELD":
+				var shield_orb := SphereMesh.new()
+				shield_orb.radius = 0.32
+				shield_orb.height = 0.64
+				loot_mesh = shield_orb
+				material.albedo_color = Color(0.2, 0.45, 1.0)
+			"SMOKE":
+				var smoke_orb := SphereMesh.new()
+				smoke_orb.radius = 0.32
+				smoke_orb.height = 0.64
+				loot_mesh = smoke_orb
+				material.albedo_color = Color(0.72, 0.75, 0.8)
 		mesh_instance.mesh = loot_mesh
 		material.emission_enabled = true
-		material.emission = material.albedo_color * 0.18
+		var rarity_color: Color = Color(0.7, 0.7, 0.7) if rarity == "COMMON" else (Color(0.15, 0.55, 1.0) if rarity == "RARE" else (Color(0.7, 0.2, 1.0) if rarity == "EPIC" else Color(1.0, 0.65, 0.08)))
+		material.emission = rarity_color * 0.35
 		mesh_instance.material_override = material
 		loot.add_child(mesh_instance)
 		add_child(loot)
@@ -1307,8 +1384,64 @@ func _pickup_ground_loot() -> void:
 		"AMMO":
 			reserve_ammo = mini(reserve_ammo_capacity, reserve_ammo + 30)
 			message_label.text = "AMMO LOOTED: +30 RESERVE"
+		"SPEED":
+			speed_boost_timer = 15.0
+			message_label.text = "SPEED BOOST: 15 SECONDS"
+		"DAMAGE":
+			damage_boost_timer = 15.0
+			message_label.text = "DAMAGE BOOST: 15 SECONDS"
+		"SHIELD":
+			shield_boost_timer = 15.0
+			message_label.text = "SHIELD BOOST: 15 SECONDS"
+		"SMOKE":
+			smoke_grenades = mini(5, smoke_grenades + 1)
+			message_label.text = "SMOKE GRENADE PICKED UP"
+		"ARMOR_KIT":
+			armor_repair_kits = mini(5, armor_repair_kits + 1)
+			message_label.text = "ARMOR REPAIR KIT PICKED UP"
+		"HELMET_KIT":
+			helmet_durability = mini(100, helmet_durability + 50)
+			message_label.text = "HELMET REPAIRED: +50"
+		"EXT_MAG":
+			extended_mag_level = mini(3, extended_mag_level + 1)
+			message_label.text = "EXTENDED MAG LEVEL %d" % extended_mag_level
+		"WEAPON_UPGRADE":
+			weapon_damage_level = mini(3, weapon_damage_level + 1)
+			message_label.text = "WEAPON DAMAGE UPGRADE LEVEL %d" % weapon_damage_level
 	loot_items.erase(nearest)
 	nearest.queue_free()
+	_update_hud()
+
+
+func _use_smoke_grenade() -> void:
+	if not game_started or game_over or smoke_grenades <= 0:
+		message_label.text = "NO SMOKE GRENADE"
+		return
+	smoke_grenades -= 1
+	smoke_cloud_timer = 5.0
+	var cloud := MeshInstance3D.new()
+	var cloud_mesh := SphereMesh.new()
+	cloud_mesh.radius = 4.0
+	cloud_mesh.height = 5.0
+	cloud.mesh = cloud_mesh
+	cloud.position = player.global_position + Vector3(0, 2.0, 0)
+	var cloud_material := StandardMaterial3D.new()
+	cloud_material.albedo_color = Color(0.72, 0.75, 0.8, 0.48)
+	cloud_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cloud_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cloud.material_override = cloud_material
+	add_child(cloud)
+	get_tree().create_timer(5.0).timeout.connect(func(): if is_instance_valid(cloud): cloud.queue_free())
+	message_label.text = "SMOKE COVER ACTIVE: 5 SECONDS"
+	_update_hud()
+
+func _repair_armor() -> void:
+	if not game_started or game_over or armor_repair_kits <= 0 or armor >= 100:
+		message_label.text = "NO ARMOR REPAIR NEEDED OR AVAILABLE"
+		return
+	armor_repair_kits -= 1
+	armor = mini(100, armor + 40)
+	message_label.text = "ARMOR REPAIRED: +40"
 	_update_hud()
 
 func _end_game(won: bool) -> void:
@@ -1334,7 +1467,7 @@ func _update_drop_location_button() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nHELMET: %d\\nBACKPACK: %d (AMMO CAP %d)\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, helmet_durability, backpack_level, reserve_ammo_capacity, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nHELMET: %d\\nBACKPACK: %d (AMMO CAP %d)\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nBOOSTS: S%.0f D%.0f SH%.0f\\nSMOKE: %d ARMOR KITS: %d\\nUPGRADES: W%d MAG%d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, helmet_durability, backpack_level, reserve_ammo_capacity, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, speed_boost_timer, damage_boost_timer, shield_boost_timer, smoke_grenades, armor_repair_kits, weapon_damage_level, extended_mag_level, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
