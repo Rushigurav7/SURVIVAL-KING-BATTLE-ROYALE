@@ -35,6 +35,7 @@ var ability_active_timer := 0.0
 var ability_cooldown_timer := 0.0
 var selected_map: Dictionary = {"id": 1, "name": "Bermuda", "theme": "Tropical island", "ground": "#386b3b", "sky": "#6aa8d1"}
 var ground_material: StandardMaterial3D
+var world_environment: WorldEnvironment
 var map_status_label: Label
 var arena_obstacles: Array[Node3D] = []
 
@@ -57,6 +58,7 @@ func _build_world() -> void:
 	env.ambient_light_color = Color(0.75, 0.82, 0.9)
 	env.ambient_light_energy = 0.8
 	world_env.environment = env
+	world_environment = world_env
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
@@ -480,6 +482,13 @@ func _select_map(battle_map: Dictionary) -> void:
 	selected_map = battle_map
 	if ground_material:
 		ground_material.albedo_color = Color(str(selected_map.get("ground", "#386b3b")))
+	if world_environment and world_environment.environment:
+		world_environment.environment.background_color = Color(str(selected_map.get("sky", "#6aa8d1")))
+	var map_id := int(selected_map.get("id", 1))
+	for i in range(arena_obstacles.size()):
+		var angle := float(i) * TAU / float(maxi(1, arena_obstacles.size())) + float(map_id) * 0.31
+		var radius := 14.0 + float((i * 7 + map_id * 5) % 6) * 4.0
+		arena_obstacles[i].position = Vector3(cos(angle) * radius, 1.25, sin(angle) * radius)
 	for obstacle in arena_obstacles:
 		if not is_instance_valid(obstacle):
 			continue
