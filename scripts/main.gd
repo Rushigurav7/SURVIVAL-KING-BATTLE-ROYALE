@@ -2239,6 +2239,7 @@ func _join_online_server() -> void:
 	message_label.text = "CONNECTING TO ONLINE SERVER"
 
 func _on_network_connected() -> void:
+	_rpc_spawn_remote_player(1)
 	if network_status_label:
 		network_status_label.text = "ONLINE - CONNECTED (PLAYER ID %d)" % multiplayer.get_unique_id()
 	message_label.text = "ONLINE SERVER CONNECTED"
@@ -2259,6 +2260,7 @@ func _on_network_server_disconnected() -> void:
 func _on_network_peer_connected(peer_id: int) -> void:
 	if not multiplayer.is_server():
 		return
+	rpc_id(peer_id, "_rpc_spawn_remote_player", 1)
 	for existing_id in multiplayer.get_peers():
 		if existing_id != peer_id:
 			rpc_id(peer_id, "_rpc_spawn_remote_player", existing_id)
@@ -2317,11 +2319,16 @@ func _rpc_submit_player_state(peer_id: int, position: Vector3, rotation_y: float
 	rpc("_rpc_update_remote_player", peer_id, safe_position, rotation_y)
 
 func _send_online_player_state(delta: float) -> void:
-	if multiplayer.multiplayer_peer == null or multiplayer.is_server() or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+	if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 		return
 	network_sync_timer += delta
-	if network_sync_timer >= 0.1 and is_instance_valid(player):
-		network_sync_timer = 0.0
+	if network_sync_timer < 0.1 or not is_instance_valid(player):
+		return
+	network_sync_timer = 0.0
+	if multiplayer.is_server():
+		# Server is authoritative for its own avatar and broadcasts it to clients.
+		rpc("_rpc_update_remote_player", 1, player.global_position, player.rotation.y)
+	else:
 		rpc_id(1, "_rpc_submit_player_state", multiplayer.get_unique_id(), player.global_position, player.rotation.y)
 
 func _clear_remote_players() -> void:
