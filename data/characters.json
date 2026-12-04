@@ -1,11 +1,11 @@
 {
   "title": "SURVIVAL KING Original Character Roster",
   "version": 1,
-  "description": "65 original playable character concepts. These are not copies of Free Fire characters. Ability effects are design targets and must be implemented and balanced in gameplay.",
+  "description": "68 original playable character concepts. DJ Rythm, Kira Swift and Kage Ronin are original genre-inspired fighters, not copies of third-party game characters. Active abilities are implemented for these three; other abilities remain design concepts.",
   "counts": {
-    "male": 41,
-    "female": 24,
-    "total": 65
+    "male": 43,
+    "female": 25,
+    "total": 68
   },
   "characters": [
     {
@@ -462,6 +462,33 @@
       "gender": "female",
       "role": "Defender",
       "ability": "Brief movement boost after damage"
+    },
+    {
+      "id": 66,
+      "name": "DJ Rythm",
+      "gender": "male",
+      "role": "Support",
+      "ability": "Pulse Heal: restore 30 HP",
+      "ability_type": "dj_heal",
+      "inspired_style": "Original neon DJ support fighter"
+    },
+    {
+      "id": 67,
+      "name": "Kira Swift",
+      "gender": "female",
+      "role": "Scout",
+      "ability": "Speed Burst: run faster for 5 seconds",
+      "ability_type": "speed_burst",
+      "inspired_style": "Original athletic speed-runner fighter"
+    },
+    {
+      "id": 68,
+      "name": "Kage Ronin",
+      "gender": "male",
+      "role": "Defender",
+      "ability": "Samurai Guard: take half damage for 5 seconds",
+      "ability_type": "samurai_guard",
+      "inspired_style": "Original armored samurai fighter"
     }
   ]
 }
