@@ -459,7 +459,7 @@ func _restart_game() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\nHP: %d   AMMO: %d/%d\nELIMS: %d   ENEMIES: %d\nDIAMONDS: %d" % [health, ammo, MAX_AMMO, eliminations, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\nHP: %d   ARMOR: %d\nAMMO: %d/%d   MEDKIT: %d\nGRENADES: %d   ELIMS: %d\nENEMIES: %d   DIAMONDS: %d" % [health, armor, ammo, MAX_AMMO, medkits, grenades, eliminations, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
