@@ -2315,7 +2315,7 @@ func _rpc_submit_player_state(peer_id: int, position: Vector3, rotation_y: float
 	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != peer_id:
 		return
 	var safe_position := Vector3(clampf(position.x, -48.0, 48.0), clampf(position.y, 0.0, 30.0), clampf(position.z, -48.0, 48.0))
-	_rpc_update_remote_player.rpc(peer_id, safe_position, rotation_y)
+	rpc("_rpc_update_remote_player", peer_id, safe_position, rotation_y)
 
 func _send_online_player_state(delta: float) -> void:
 	if multiplayer.multiplayer_peer == null or multiplayer.is_server() or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
