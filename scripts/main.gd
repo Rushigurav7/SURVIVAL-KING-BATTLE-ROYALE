@@ -222,7 +222,7 @@ func _check_vehicle_collision() -> void:
 			enemy.set_meta("hp", enemy_hp)
 			if enemy_hp <= 0:
 				enemies.erase(enemy)
-			enemy.queue_free()
+				enemy.queue_free()
 			message_label.text = "JEEP COLLISION! VEHICLE HP: %d" % vehicle_health
 			if vehicle_health <= 0:
 				in_vehicle = false
