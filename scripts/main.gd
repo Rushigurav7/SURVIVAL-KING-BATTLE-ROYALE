@@ -63,6 +63,10 @@ var skin_button: Button
 var vehicle_button: Button
 var vehicle: Node3D
 var in_vehicle := false
+var vehicle_health := 100
+var repair_kits := 1
+var vehicle_collision_timer := 0.0
+var repair_button: Button
 var gun_visual: Node3D
 var weapon_skin_index := 0
 var weapon_skins: Array[Dictionary] = [
@@ -203,6 +207,49 @@ func _build_vehicle() -> void:
 			wheel.material_override = wheel_material
 			vehicle.add_child(wheel)
 	add_child(vehicle)
+
+func _check_vehicle_collision() -> void:
+	if vehicle_collision_timer > 0.0 or vehicle_health <= 0:
+		return
+	for enemy in enemies.duplicate():
+		if not is_instance_valid(enemy):
+			continue
+		if vehicle.global_position.distance_to(enemy.global_position) <= 2.4:
+			vehicle_health = maxi(0, vehicle_health - 10)
+			vehicle_collision_timer = 1.0
+			var enemy_hp := int(enemy.get_meta("hp", 100))
+			enemy_hp -= 50
+			enemy.set_meta("hp", enemy_hp)
+			if enemy_hp <= 0:
+				enemies.erase(enemy)
+			enemy.queue_free()
+			message_label.text = "JEEP COLLISION! VEHICLE HP: %d" % vehicle_health
+			if vehicle_health <= 0:
+				in_vehicle = false
+				vehicle_button.text = "VEHICLE DAMAGED"
+				message_label.text = "JEEP BROKEN - REPAIR IT"
+			_update_hud()
+			return
+
+func _repair_vehicle() -> void:
+	if not game_started or game_over:
+		return
+	if vehicle_health >= 100:
+		message_label.text = "JEEP DOES NOT NEED REPAIR"
+		return
+	if repair_kits <= 0:
+		message_label.text = "NO REPAIR KIT AVAILABLE"
+		return
+	if player.global_position.distance_to(vehicle.global_position) > 4.0:
+		message_label.text = "MOVE CLOSER TO THE JEEP TO REPAIR"
+		return
+	repair_kits -= 1
+	vehicle_health = mini(100, vehicle_health + 50)
+	if vehicle_health > 0:
+		vehicle_button.text = "ENTER VEHICLE"
+	message_label.text = "JEEP REPAIRED: +50 HP"
+	_update_hud()
+
 
 func _toggle_vehicle() -> void:
 	if not game_started or game_over or not is_instance_valid(vehicle):
@@ -416,6 +463,20 @@ func _build_hud() -> void:
 	layer.add_child(vehicle_button)
 	vehicle_button.pressed.connect(_toggle_vehicle)
 
+	repair_button = Button.new()
+	repair_button.text = "REPAIR JEEP"
+	repair_button.custom_minimum_size = Vector2(120, 52)
+	repair_button.anchor_left = 0.0
+	repair_button.anchor_top = 1.0
+	repair_button.anchor_right = 0.0
+	repair_button.anchor_bottom = 1.0
+	repair_button.offset_left = 18
+	repair_button.offset_top = -310
+	repair_button.offset_right = 145
+	repair_button.offset_bottom = -255
+	layer.add_child(repair_button)
+	repair_button.pressed.connect(_repair_vehicle)
+
 	var reload_button := Button.new()
 	reload_button.text = "RELOAD"
 	reload_button.custom_minimum_size = Vector2(100, 55)
@@ -518,6 +579,7 @@ func _physics_process(delta: float) -> void:
 	if player == null or game_over or not game_started:
 		return
 	fire_timer = maxf(0.0, fire_timer - delta)
+	vehicle_collision_timer = maxf(0.0, vehicle_collision_timer - delta)
 	ability_active_timer = maxf(0.0, ability_active_timer - delta)
 	ability_cooldown_timer = maxf(0.0, ability_cooldown_timer - delta)
 	if ability_button:
@@ -545,6 +607,7 @@ func _physics_process(delta: float) -> void:
 		vehicle.global_position = player.global_position + Vector3(0, -0.55, 0)
 		if direction.length() > 0.1:
 			vehicle.rotation.y = atan2(direction.x, direction.z)
+			_check_vehicle_collision()
 
 	if Input.is_action_just_pressed("ui_accept"):
 		_fire()
@@ -752,7 +815,7 @@ func _restart_game() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
