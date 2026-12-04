@@ -19,6 +19,9 @@ var armor := 50
 var medkits := 2
 var grenades := 2
 var ammo := STARTING_AMMO
+var reserve_ammo := 90
+var weapon_magazines: Array[int] = [30, 6, 12]
+var ammo_pickups: Array[Node3D] = []
 var eliminations := 0
 var headshot_count := 0
 var enemies: Array[Node3D] = []
@@ -56,6 +59,7 @@ var weapon_button: Button
 func _ready() -> void:
 	_load_wallet()
 	_build_world()
+	_spawn_ammo_pickups()
 	_build_player()
 	_build_enemies()
 	_build_hud()
@@ -238,6 +242,20 @@ func _build_hud() -> void:
 	layer.add_child(grenade_button)
 	grenade_button.pressed.connect(_throw_grenade)
 
+	var ammo_button := Button.new()
+	ammo_button.text = "PICK AMMO"
+	ammo_button.custom_minimum_size = Vector2(105, 52)
+	ammo_button.anchor_left = 1.0
+	ammo_button.anchor_top = 1.0
+	ammo_button.anchor_right = 1.0
+	ammo_button.anchor_bottom = 1.0
+	ammo_button.offset_left = -520
+	ammo_button.offset_top = -245
+	ammo_button.offset_right = -410
+	ammo_button.offset_bottom = -190
+	layer.add_child(ammo_button)
+	ammo_button.pressed.connect(_pickup_ammo)
+
 	var reload_button := Button.new()
 	reload_button.text = "RELOAD"
 	reload_button.custom_minimum_size = Vector2(100, 55)
@@ -365,7 +383,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("ui_accept"):
 		_fire()
 	if Input.is_key_pressed(KEY_R):
-		if not reloading and ammo < MAX_AMMO:
+		if not reloading and ammo < int(weapon_catalog[active_weapon_index].get("magazine", MAX_AMMO)):
 			_reload()
 	_update_enemy_ai(delta)
 	_update_hud()
@@ -405,6 +423,7 @@ func _fire() -> void:
 		message_label.text = "OUT OF AMMO - RELOAD!"
 		return
 	ammo -= 1
+	weapon_magazines[active_weapon_index] = ammo
 	fire_timer = float(weapon.get("cooldown", FIRE_COOLDOWN))
 	var closest: Node3D = null
 	var best_distance := float(weapon.get("range", FIRE_RANGE))
@@ -444,9 +463,10 @@ func _fire() -> void:
 func _switch_weapon() -> void:
 	if weapon_catalog.is_empty():
 		return
+	weapon_magazines[active_weapon_index] = ammo
 	active_weapon_index = (active_weapon_index + 1) % weapon_catalog.size()
 	var weapon: Dictionary = weapon_catalog[active_weapon_index]
-	ammo = int(weapon.get("magazine", STARTING_AMMO))
+	ammo = weapon_magazines[active_weapon_index]
 	if weapon_button:
 		weapon_button.text = str(weapon.get("name", "WEAPON"))
 	message_label.text = "EQUIPPED: %s" % str(weapon.get("name", "WEAPON"))
@@ -482,16 +502,64 @@ func _throw_grenade() -> void:
 	_update_hud()
 
 func _reload() -> void:
-	if game_over or reloading or ammo == MAX_AMMO:
+	var magazine_size := int(weapon_catalog[active_weapon_index].get("magazine", MAX_AMMO))
+	if game_over or not game_started or reloading or ammo >= magazine_size or reserve_ammo <= 0:
+		if reserve_ammo <= 0:
+			message_label.text = "NO RESERVE AMMO - FIND AN AMMO CRATE"
 		return
 	reloading = true
 	message_label.text = "RELOADING..."
 	await get_tree().create_timer(1.2).timeout
-	if not game_over:
-		ammo = int(weapon_catalog[active_weapon_index].get("magazine", MAX_AMMO))
+	if not game_over and game_started:
+		var bullets_needed := magazine_size - ammo
+		var bullets_loaded := mini(bullets_needed, reserve_ammo)
+		ammo += bullets_loaded
+		reserve_ammo -= bullets_loaded
+		weapon_magazines[active_weapon_index] = ammo
 		reloading = false
-		message_label.text = "READY!"
+		message_label.text = "RELOADED: +%d" % bullets_loaded
 		_update_hud()
+	else:
+		reloading = false
+
+func _spawn_ammo_pickups() -> void:
+	var pickup_positions := [Vector3(2, 0.55, 8), Vector3(-10, 0.55, 2), Vector3(14, 0.55, -12), Vector3(-18, 0.55, -18)]
+	for i in range(pickup_positions.size()):
+		var pickup := Node3D.new()
+		pickup.name = "AmmoCrate_%d" % (i + 1)
+		pickup.position = pickup_positions[i]
+		var crate := MeshInstance3D.new()
+		var crate_mesh := BoxMesh.new()
+		crate_mesh.size = Vector3(1.0, 0.8, 1.0)
+		crate.mesh = crate_mesh
+		var crate_material := StandardMaterial3D.new()
+		crate_material.albedo_color = Color(0.95, 0.68, 0.12)
+		crate_material.emission_enabled = true
+		crate_material.emission = Color(0.35, 0.2, 0.02)
+		crate.material_override = crate_material
+		pickup.add_child(crate)
+		add_child(pickup)
+		ammo_pickups.append(pickup)
+
+func _pickup_ammo() -> void:
+	if not game_started or game_over:
+		return
+	var nearest: Node3D = null
+	var nearest_distance := 3.0
+	for pickup in ammo_pickups:
+		if is_instance_valid(pickup):
+			var distance := player.global_position.distance_to(pickup.global_position)
+			if distance <= nearest_distance:
+				nearest_distance = distance
+				nearest = pickup
+	if nearest == null:
+		message_label.text = "MOVE CLOSER TO AN AMMO CRATE"
+		return
+	reserve_ammo += 30
+	ammo_pickups.erase(nearest)
+	nearest.queue_free()
+	message_label.text = "AMMO PICKED UP: +30 RESERVE"
+	_update_hud()
 
 func _end_game(won: bool) -> void:
 	game_over = true
@@ -505,7 +573,7 @@ func _restart_game() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), health, armor, ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
@@ -656,7 +724,9 @@ func _start_training() -> void:
 	armor = 50
 	medkits = 2
 	grenades = 2
-	ammo = MAX_AMMO
+	weapon_magazines = [30, 6, 12]
+	reserve_ammo = 90
+	ammo = weapon_magazines[active_weapon_index]
 	for enemy in enemies:
 		if is_instance_valid(enemy):
 			enemy.position = Vector3(randf_range(-18, 18), 0.95, randf_range(-22, -8))
@@ -832,7 +902,9 @@ func _start_match() -> void:
 	armor = 50
 	medkits = 2
 	grenades = 2
-	ammo = MAX_AMMO
+	weapon_magazines = [30, 6, 12]
+	reserve_ammo = 90
+	ammo = weapon_magazines[active_weapon_index]
 	if character_selector:
 		character_selector.visible = false
 	game_started = true
