@@ -2262,7 +2262,6 @@ func _on_network_peer_connected(peer_id: int) -> void:
 	for existing_id in multiplayer.get_peers():
 		if existing_id != peer_id:
 			rpc_id(peer_id, "_rpc_spawn_remote_player", existing_id)
-	rpc_id(peer_id, "_rpc_spawn_remote_player", 1)
 	for existing_id in multiplayer.get_peers():
 		if existing_id != peer_id:
 			rpc_id(existing_id, "_rpc_spawn_remote_player", peer_id)
