@@ -100,6 +100,13 @@ jobs:
           set -euo pipefail
           "$HOME/godot/Godot_v4.3-stable_linux.x86_64" --headless --editor --path "$GITHUB_WORKSPACE" --quit
 
+      - name: Install Android build template in project
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$HOME/godot/Godot_v4.3-stable_linux.x86_64" --headless --editor --path "$GITHUB_WORKSPACE" --install-android-build-template --quit
+          test -s android/build/build.gradle
+
       - name: Export Android APK
         shell: bash
         env:
