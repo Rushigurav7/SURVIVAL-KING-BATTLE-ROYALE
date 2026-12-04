@@ -1193,7 +1193,7 @@ func _throw_grenade() -> void:
 	_update_hud()
 
 func _reload() -> void:
-	var magazine_size := int(weapon_catalog[active_weapon_index].get("magazine", MAX_AMMO))
+	var magazine_size := int(weapon_catalog[active_weapon_index].get("magazine", MAX_AMMO)) + extended_mag_level * 5
 	if game_over or not game_started or reloading or ammo >= magazine_size or reserve_ammo <= 0:
 		if reserve_ammo <= 0:
 			message_label.text = "NO RESERVE AMMO - FIND AN AMMO CRATE"
