@@ -33,6 +33,10 @@ var character_selector: PanelContainer
 var ability_button: Button
 var ability_active_timer := 0.0
 var ability_cooldown_timer := 0.0
+var selected_map: Dictionary = {"id": 1, "name": "Bermuda", "theme": "Tropical island", "ground": "#386b3b", "sky": "#6aa8d1"}
+var ground_material: StandardMaterial3D
+var map_status_label: Label
+var arena_obstacles: Array[Node3D] = []
 
 func _ready() -> void:
 	_build_world()
@@ -48,7 +52,7 @@ func _build_world() -> void:
 	var world_env := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.42, 0.66, 0.82)
+	env.background_color = Color("#6aa8d1")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.75, 0.82, 0.9)
 	env.ambient_light_energy = 0.8
@@ -67,7 +71,8 @@ func _build_world() -> void:
 	plane.size = Vector2(100, 100)
 	mesh.mesh = plane
 	var ground_mat := StandardMaterial3D.new()
-	ground_mat.albedo_color = Color(0.22, 0.38, 0.24)
+	ground_mat.albedo_color = Color("#386b3b")
+	ground_material = ground_mat
 	mesh.material_override = ground_mat
 	ground.add_child(mesh)
 	var collision := CollisionShape3D.new()
@@ -96,6 +101,7 @@ func _build_world() -> void:
 		obstacle.add_child(wall_collision)
 		obstacle.position = Vector3(randf_range(-35, 35), 1.25, randf_range(-35, 35))
 		add_child(obstacle)
+		arena_obstacles.append(obstacle)
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
@@ -425,6 +431,40 @@ func _build_character_selector() -> void:
 		choice.pressed.connect(_select_character.bind(character))
 		grid.add_child(choice)
 
+	var map_heading := Label.new()
+	map_heading.text = "CHOOSE BATTLE MAP"
+	map_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	map_heading.add_theme_font_size_override("font_size", 20)
+	layout.add_child(map_heading)
+
+	map_status_label = Label.new()
+	map_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layout.add_child(map_status_label)
+
+	var map_grid := GridContainer.new()
+	map_grid.columns = 2
+	map_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_grid.add_theme_constant_override("h_separation", 6)
+	map_grid.add_theme_constant_override("v_separation", 4)
+	layout.add_child(map_grid)
+	var map_catalog: Array[Dictionary] = [
+		{"id": 1, "name": "Bermuda", "theme": "Tropical island", "ground": "#386b3b", "sky": "#6aa8d1"},
+		{"id": 2, "name": "Purgatory", "theme": "Green highlands", "ground": "#52734a", "sky": "#9bb7c7"},
+		{"id": 3, "name": "Kalahari", "theme": "Desert canyon", "ground": "#a77b43", "sky": "#d8a56e"},
+		{"id": 4, "name": "NeXTerra", "theme": "Futuristic city", "ground": "#344e68", "sky": "#687fbb"},
+		{"id": 5, "name": "Solara", "theme": "Sunny coast", "ground": "#b59a55", "sky": "#e3bd82"},
+		{"id": 6, "name": "Alpine", "theme": "Snow mountains", "ground": "#a9c2cc", "sky": "#b7d0e6"},
+		{"id": 7, "name": "Bermuda Remastered", "theme": "Island ruins", "ground": "#536b45", "sky": "#7aa6bd"}
+	]
+	for battle_map in map_catalog:
+		var map_button := Button.new()
+		map_button.text = "%d. %s" % [int(battle_map.id), str(battle_map.name)]
+		map_button.custom_minimum_size = Vector2(150, 48)
+		map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		map_button.pressed.connect(_select_map.bind(battle_map))
+		map_grid.add_child(map_button)
+	_update_map_status()
+
 	var start_button := Button.new()
 	start_button.text = "START MATCH"
 	start_button.custom_minimum_size = Vector2(180, 58)
@@ -435,6 +475,23 @@ func _build_character_selector() -> void:
 	if not selected_character.is_empty():
 		_update_character_status()
 	_apply_character_look()
+
+func _select_map(battle_map: Dictionary) -> void:
+	selected_map = battle_map
+	if ground_material:
+		ground_material.albedo_color = Color(str(selected_map.get("ground", "#386b3b")))
+	for obstacle in arena_obstacles:
+		if not is_instance_valid(obstacle):
+			continue
+		var wall := obstacle.get_child(0) as MeshInstance3D
+		if wall and wall.material_override is StandardMaterial3D:
+			var mat := wall.material_override as StandardMaterial3D
+			mat.albedo_color = Color(str(selected_map.get("ground", "#386b3b"))).darkened(0.22)
+		_update_map_status()
+
+func _update_map_status() -> void:
+	if map_status_label:
+		map_status_label.text = "Selected: %s | %s" % [str(selected_map.get("name", "Bermuda")), str(selected_map.get("theme", ""))]
 
 func _select_character(character: Dictionary) -> void:
 	selected_character = character
