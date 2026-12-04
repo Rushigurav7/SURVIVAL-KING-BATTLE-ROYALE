@@ -25,12 +25,19 @@ var fire_timer := 0.0
 var enemy_attack_timer := 0.0
 var game_over := false
 var reloading := false
+var game_started := false
+var character_catalog: Array = []
+var selected_character: Dictionary = {}
+var character_status_label: Label
+var character_selector: PanelContainer
 
 func _ready() -> void:
 	_build_world()
 	_build_player()
 	_build_enemies()
 	_build_hud()
+	_load_character_catalog()
+	_build_character_selector()
 	_update_hud()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -91,15 +98,7 @@ func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Player"
 	player.position = Vector3(0, 1, 8)
-	var body_mesh := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.45
-	capsule.height = 1.8
-	body_mesh.mesh = capsule
-	var player_mat := StandardMaterial3D.new()
-	player_mat.albedo_color = Color(0.12, 0.35, 0.9)
-	body_mesh.material_override = player_mat
-	player.add_child(body_mesh)
+	_apply_character_look()
 	var body_collision := CollisionShape3D.new()
 	var body_shape := CapsuleShape3D.new()
 	body_shape.radius = 0.45
@@ -193,6 +192,18 @@ func _build_hud() -> void:
 	_bind_move_button(left, Vector2(-1, 0))
 	_bind_move_button(right, Vector2(1, 0))
 
+	var character_button := Button.new()
+	character_button.text = "CHARACTER"
+	character_button.custom_minimum_size = Vector2(125, 52)
+	character_button.anchor_left = 1.0
+	character_button.anchor_right = 1.0
+	character_button.offset_left = -150
+	character_button.offset_top = 18
+	character_button.offset_right = -20
+	character_button.offset_bottom = 70
+	layer.add_child(character_button)
+	character_button.pressed.connect(_open_character_selector)
+
 	var restart_button := Button.new()
 	restart_button.text = "PLAY AGAIN"
 	restart_button.anchor_left = 0.5
@@ -228,7 +239,7 @@ func _bind_move_button(button: Button, axis: Vector2) -> void:
 	button.button_up.connect(func(): move_vector = Vector2.ZERO)
 
 func _physics_process(delta: float) -> void:
-	if player == null or game_over:
+	if player == null or game_over or not game_started:
 		return
 	fire_timer = maxf(0.0, fire_timer - delta)
 	var input_dir := Vector2(
@@ -327,3 +338,156 @@ func _restart_game() -> void:
 func _update_hud() -> void:
 	if hud_label:
 		hud_label.text = "SURVIVAL KING\nHP: %d   AMMO: %d/%d\nELIMS: %d   ENEMIES: %d" % [health, ammo, MAX_AMMO, eliminations, enemies.size()]
+
+
+func _load_character_catalog() -> void:
+	var file := FileAccess.open("res://data/characters.json", FileAccess.READ)
+	if file == null:
+		push_error("Character roster file could not be opened.")
+		return
+	var parsed = JSON.parse_string(file.get_as_text())
+	if parsed is Dictionary and parsed.get("characters", []) is Array:
+		character_catalog = parsed.get("characters", [])
+	if not character_catalog.is_empty():
+		selected_character = character_catalog[0]
+
+func _build_character_selector() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "CharacterSelectionLayer"
+	add_child(layer)
+
+	character_selector = PanelContainer.new()
+	character_selector.anchor_left = 0.08
+	character_selector.anchor_top = 0.06
+	character_selector.anchor_right = 0.92
+	character_selector.anchor_bottom = 0.94
+	layer.add_child(character_selector)
+
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 8)
+	character_selector.add_child(layout)
+
+	var heading := Label.new()
+	heading.text = "SURVIVAL KING - CHOOSE YOUR FIGHTER"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 24)
+	layout.add_child(heading)
+
+	character_status_label = Label.new()
+	character_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layout.add_child(character_status_label)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout.add_child(scroll)
+
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	scroll.add_child(grid)
+
+	for character in character_catalog:
+		if not character is Dictionary:
+			continue
+		var choice := Button.new()
+		choice.text = "%02d  %s\n%s" % [int(character.get("id", 0)), str(character.get("name", "Fighter")), str(character.get("gender", "" )).capitalize()]
+		choice.custom_minimum_size = Vector2(150, 58)
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choice.pressed.connect(_select_character.bind(character))
+		grid.add_child(choice)
+
+	var start_button := Button.new()
+	start_button.text = "START MATCH"
+	start_button.custom_minimum_size = Vector2(180, 58)
+	start_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	start_button.pressed.connect(_start_match)
+	layout.add_child(start_button)
+
+	if not selected_character.is_empty():
+		_update_character_status()
+	_apply_character_look()
+
+func _select_character(character: Dictionary) -> void:
+	selected_character = character
+	_apply_character_look()
+	_update_character_status()
+
+func _update_character_status() -> void:
+	if character_status_label == null or selected_character.is_empty():
+		return
+	character_status_label.text = "%s  |  %s  |  Ability concept: %s" % [
+		str(selected_character.get("name", "Fighter")),
+		str(selected_character.get("role", "Fighter")),
+		str(selected_character.get("ability", "No ability"))
+	]
+
+func _apply_character_look() -> void:
+	if player == null:
+		return
+	var old_visual := player.get_node_or_null("CharacterVisual")
+	if old_visual:
+		old_visual.queue_free()
+	var visual := Node3D.new()
+	visual.name = "CharacterVisual"
+	player.add_child(visual)
+
+	var character_id := int(selected_character.get("id", 1))
+	var main_color := Color.from_hsv(float((character_id * 17) % 100) / 100.0, 0.62, 0.82)
+	var trim_color := Color.from_hsv(float((character_id * 29 + 35) % 100) / 100.0, 0.72, 0.95)
+	var skin_color := Color(0.72, 0.52, 0.39)
+	var is_female := str(selected_character.get("gender", "male")) == "female"
+
+	var torso := CapsuleMesh.new()
+	torso.radius = 0.34 if is_female else 0.39
+	torso.height = 0.85
+	_add_character_part(visual, "Torso", torso, Vector3(0, 0.95, 0), main_color)
+
+	var head := SphereMesh.new()
+	head.radius = 0.22
+	head.height = 0.44
+	_add_character_part(visual, "Head", head, Vector3(0, 1.62, 0), skin_color)
+
+	var hair := SphereMesh.new()
+	hair.radius = 0.225
+	hair.height = 0.23
+	_add_character_part(visual, "Hair", hair, Vector3(0, 1.78, -0.025), trim_color)
+
+	var arm_mesh := CapsuleMesh.new()
+	arm_mesh.radius = 0.12
+	arm_mesh.height = 0.62
+	_add_character_part(visual, "LeftArm", arm_mesh, Vector3(-0.43, 0.98, 0), main_color)
+	_add_character_part(visual, "RightArm", arm_mesh, Vector3(0.43, 0.98, 0), main_color)
+
+	var leg_mesh := CapsuleMesh.new()
+	leg_mesh.radius = 0.14
+	leg_mesh.height = 0.68
+	_add_character_part(visual, "LeftLeg", leg_mesh, Vector3(-0.19, 0.34, 0), trim_color)
+	_add_character_part(visual, "RightLeg", leg_mesh, Vector3(0.19, 0.34, 0), trim_color)
+
+	var shoulder_mesh := BoxMesh.new()
+	shoulder_mesh.size = Vector3(0.24, 0.16, 0.34)
+	_add_character_part(visual, "ShoulderGear", shoulder_mesh, Vector3(0, 1.28, 0), trim_color)
+
+func _add_character_part(parent: Node3D, part_name: String, mesh: Mesh, part_position: Vector3, color: Color) -> void:
+	var part := MeshInstance3D.new()
+	part.name = part_name
+	part.mesh = mesh
+	part.position = part_position
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.82
+	part.material_override = material
+	parent.add_child(part)
+
+func _open_character_selector() -> void:
+	if character_selector:
+		character_selector.visible = true
+		game_started = false
+
+func _start_match() -> void:
+	if character_selector:
+		character_selector.visible = false
+	game_started = true
+	message_label.text = "FIGHT!"
