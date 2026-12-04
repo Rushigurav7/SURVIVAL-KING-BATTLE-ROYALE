@@ -15,6 +15,9 @@ const ENEMY_ATTACK_DELAY := 1.0
 var player: CharacterBody3D
 var camera_pivot: Node3D
 var health := PLAYER_HP
+var armor := 50
+var medkits := 2
+var grenades := 2
 var ammo := STARTING_AMMO
 var eliminations := 0
 var enemies: Array[Node3D] = []
@@ -184,6 +187,34 @@ func _build_hud() -> void:
 	layer.add_child(fire_button)
 	fire_button.pressed.connect(_fire)
 
+	var medkit_button := Button.new()
+	medkit_button.text = "MEDKIT"
+	medkit_button.custom_minimum_size = Vector2(105, 52)
+	medkit_button.anchor_left = 1.0
+	medkit_button.anchor_top = 1.0
+	medkit_button.anchor_right = 1.0
+	medkit_button.anchor_bottom = 1.0
+	medkit_button.offset_left = -520
+	medkit_button.offset_top = -110
+	medkit_button.offset_right = -410
+	medkit_button.offset_bottom = -55
+	layer.add_child(medkit_button)
+	medkit_button.pressed.connect(_use_medkit)
+
+	var grenade_button := Button.new()
+	grenade_button.text = "GRENADE"
+	grenade_button.custom_minimum_size = Vector2(105, 52)
+	grenade_button.anchor_left = 1.0
+	grenade_button.anchor_top = 1.0
+	grenade_button.anchor_right = 1.0
+	grenade_button.anchor_bottom = 1.0
+	grenade_button.offset_left = -520
+	grenade_button.offset_top = -175
+	grenade_button.offset_right = -410
+	grenade_button.offset_bottom = -120
+	layer.add_child(grenade_button)
+	grenade_button.pressed.connect(_throw_grenade)
+
 	var reload_button := Button.new()
 	reload_button.text = "RELOAD"
 	reload_button.custom_minimum_size = Vector2(100, 55)
@@ -331,6 +362,10 @@ func _update_enemy_ai(delta: float) -> void:
 			enemy.look_at(Vector3(player.global_position.x, enemy.global_position.y, player.global_position.z))
 		elif enemy_attack_timer <= 0.0:
 			var incoming_damage := ENEMY_DAMAGE
+			if armor > 0:
+				var absorbed := mini(armor, int(ceil(float(incoming_damage) * 0.5)))
+				armor -= absorbed
+				incoming_damage -= absorbed
 			if str(selected_character.get("ability_type", "")) == "samurai_guard" and ability_active_timer > 0.0:
 				incoming_damage = maxi(1, int(ceil(float(ENEMY_DAMAGE) * 0.5)))
 			health = maxi(0, health - incoming_damage)
@@ -367,6 +402,35 @@ func _fire() -> void:
 		message_label.text = "ENEMY ELIMINATED! +10 DIAMONDS"
 	else:
 		message_label.text = "NO ENEMY IN RANGE"
+	if enemies.is_empty() and not training_mode:
+		_end_game(true)
+	_update_hud()
+
+func _use_medkit() -> void:
+	if not game_started or game_over or medkits <= 0 or health >= PLAYER_HP:
+		message_label.text = "NO MEDKIT NEEDED OR AVAILABLE"
+		return
+	medkits -= 1
+	health = mini(PLAYER_HP, health + 40)
+	message_label.text = "MEDKIT USED: +40 HP"
+	_update_hud()
+
+func _throw_grenade() -> void:
+	if not game_started or game_over or grenades <= 0:
+		message_label.text = "NO GRENADE AVAILABLE"
+		return
+	grenades -= 1
+	var hit_count := 0
+	for enemy in enemies.duplicate():
+		if is_instance_valid(enemy) and player.global_position.distance_to(enemy.global_position) <= 12.0:
+			enemies.erase(enemy)
+			enemy.queue_free()
+			hit_count += 1
+	if hit_count > 0:
+		eliminations += hit_count
+		diamonds += hit_count * 10
+		_save_wallet()
+	message_label.text = "GRENADE HIT: %d ENEMY(IES)" % hit_count
 	if enemies.is_empty() and not training_mode:
 		_end_game(true)
 	_update_hud()
@@ -543,6 +607,9 @@ func _start_training() -> void:
 	training_mode = true
 	game_over = false
 	health = PLAYER_HP
+	armor = 50
+	medkits = 2
+	grenades = 2
 	ammo = MAX_AMMO
 	for enemy in enemies:
 		if is_instance_valid(enemy):
@@ -715,6 +782,11 @@ func _open_character_selector() -> void:
 
 func _start_match() -> void:
 	training_mode = false
+	health = PLAYER_HP
+	armor = 50
+	medkits = 2
+	grenades = 2
+	ammo = MAX_AMMO
 	if character_selector:
 		character_selector.visible = false
 	game_started = true
