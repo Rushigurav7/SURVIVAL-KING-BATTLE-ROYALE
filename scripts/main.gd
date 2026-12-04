@@ -181,7 +181,6 @@ func _update_safe_zone(delta: float) -> void:
 	var shrink_progress := safe_zone_elapsed / SAFE_ZONE_SHRINK_SECONDS
 	safe_zone_radius = lerpf(SAFE_ZONE_START_RADIUS, SAFE_ZONE_MIN_RADIUS, shrink_progress)
 	if is_instance_valid(safe_zone_visual):
-		var radius_scale := safe_zone_radius / SAFE_ZONE_START_RADIUS
 		safe_zone_visual.scale = Vector3(safe_zone_radius, safe_zone_radius, safe_zone_radius)
 	var player_distance := Vector2(player.global_position.x, player.global_position.z).length()
 	if player_distance > safe_zone_radius:
