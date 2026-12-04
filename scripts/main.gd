@@ -442,33 +442,33 @@ func _apply_character_look() -> void:
 	var torso := CapsuleMesh.new()
 	torso.radius = 0.34 if is_female else 0.39
 	torso.height = 0.85
-	_add_character_part(visual, "Torso", torso, Vector3(0, 0.95, 0), main_color)
+	_add_character_part(visual, "Torso", torso, Vector3(0, 0.0, 0), main_color)
 
 	var head := SphereMesh.new()
 	head.radius = 0.22
 	head.height = 0.44
-	_add_character_part(visual, "Head", head, Vector3(0, 1.62, 0), skin_color)
+	_add_character_part(visual, "Head", head, Vector3(0, 0.67, 0), skin_color)
 
 	var hair := SphereMesh.new()
 	hair.radius = 0.225
 	hair.height = 0.23
-	_add_character_part(visual, "Hair", hair, Vector3(0, 1.78, -0.025), trim_color)
+	_add_character_part(visual, "Hair", hair, Vector3(0, 0.83, -0.025), trim_color)
 
 	var arm_mesh := CapsuleMesh.new()
 	arm_mesh.radius = 0.12
 	arm_mesh.height = 0.62
-	_add_character_part(visual, "LeftArm", arm_mesh, Vector3(-0.43, 0.98, 0), main_color)
-	_add_character_part(visual, "RightArm", arm_mesh, Vector3(0.43, 0.98, 0), main_color)
+	_add_character_part(visual, "LeftArm", arm_mesh, Vector3(-0.43, 0.03, 0), main_color)
+	_add_character_part(visual, "RightArm", arm_mesh, Vector3(0.43, 0.03, 0), main_color)
 
 	var leg_mesh := CapsuleMesh.new()
 	leg_mesh.radius = 0.14
 	leg_mesh.height = 0.68
-	_add_character_part(visual, "LeftLeg", leg_mesh, Vector3(-0.19, 0.34, 0), trim_color)
-	_add_character_part(visual, "RightLeg", leg_mesh, Vector3(0.19, 0.34, 0), trim_color)
+	_add_character_part(visual, "LeftLeg", leg_mesh, Vector3(-0.19, -0.61, 0), trim_color)
+	_add_character_part(visual, "RightLeg", leg_mesh, Vector3(0.19, -0.61, 0), trim_color)
 
 	var shoulder_mesh := BoxMesh.new()
 	shoulder_mesh.size = Vector3(0.24, 0.16, 0.34)
-	_add_character_part(visual, "ShoulderGear", shoulder_mesh, Vector3(0, 1.28, 0), trim_color)
+	_add_character_part(visual, "ShoulderGear", shoulder_mesh, Vector3(0, 0.33, 0), trim_color)
 
 func _add_character_part(parent: Node3D, part_name: String, mesh: Mesh, part_position: Vector3, color: Color) -> void:
 	var part := MeshInstance3D.new()
