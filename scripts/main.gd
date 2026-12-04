@@ -87,7 +87,14 @@ var landing_in_progress := false
 var plane_visual: Node3D
 var plane_drop_pending := false
 var plane_drop_elapsed := 0.0
-const PLANE_DROP_DELAY := 1.8
+var drop_location_index := 0
+var drop_location_button: Button
+var drop_locations: Array[Dictionary] = [
+	{"name": "CENTRAL", "position": Vector3(0, 18, 8)},
+	{"name": "EAST TOWN", "position": Vector3(18, 18, -14)},
+	{"name": "WEST HILLS", "position": Vector3(-18, 18, 14)}
+]
+const PLANE_DROP_DELAY := 4.0
 const PLANE_SPEED := 18.0
 const PARACHUTE_DESCENT_SPEED := 4.0
 const REVIVE_SECONDS := 5.0
@@ -358,6 +365,9 @@ func _begin_plane_drop() -> void:
 	_build_transport_plane()
 	plane_drop_elapsed = 0.0
 	plane_drop_pending = true
+	if drop_location_button:
+		drop_location_button.visible = true
+		_update_drop_location_button()
 	landing_in_progress = false
 	parachute_deployed = false
 	player.visible = false
@@ -377,8 +387,11 @@ func _update_plane_drop(delta: float) -> void:
 		player.global_position = plane_visual.global_position + Vector3(0, -2.0, 0)
 		if plane_drop_elapsed >= PLANE_DROP_DELAY:
 			plane_drop_pending = false
+			player.global_position = drop_locations[drop_location_index]["position"]
 			player.visible = true
 			player.velocity = Vector3.ZERO
+			if drop_location_button:
+				drop_location_button.visible = false
 			_deploy_parachute()
 			message_label.text = "JUMP! PARACHUTE OPEN - LAND SAFELY"
 	if plane_visual.position.x > 50.0:
@@ -649,6 +662,18 @@ func _build_enemies() -> void:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	drop_location_button = Button.new()
+	drop_location_button.text = "DROP: CENTRAL"
+	drop_location_button.custom_minimum_size = Vector2(190, 54)
+	drop_location_button.anchor_left = 1.0
+	drop_location_button.anchor_right = 1.0
+	drop_location_button.offset_left = -215
+	drop_location_button.offset_right = -20
+	drop_location_button.offset_top = 24
+	drop_location_button.offset_bottom = 78
+	drop_location_button.visible = false
+	layer.add_child(drop_location_button)
+	drop_location_button.pressed.connect(_cycle_drop_location)
 
 	var panel := PanelContainer.new()
 	panel.position = Vector2(18, 18)
@@ -1163,9 +1188,20 @@ func _end_game(won: bool) -> void:
 func _restart_game() -> void:
 	get_tree().reload_current_scene()
 
+func _cycle_drop_location() -> void:
+	if not plane_drop_pending:
+		return
+	drop_location_index = (drop_location_index + 1) % drop_locations.size()
+	_update_drop_location_button()
+	message_label.text = "DROP ZONE SELECTED: " + str(drop_locations[drop_location_index]["name"])
+
+func _update_drop_location_button() -> void:
+	if drop_location_button:
+		drop_location_button.text = "DROP: " + str(drop_locations[drop_location_index]["name"])
+
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
