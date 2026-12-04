@@ -73,6 +73,12 @@ const SAFE_ZONE_MIN_RADIUS := 10.0
 const SAFE_ZONE_SHRINK_SECONDS := 180.0
 var safe_zone_elapsed := 0.0
 var safe_zone_damage_timer := 0.0
+var airdrop_elapsed := 0.0
+var airdrop_spawned := false
+var airdrop_collected := false
+var airdrop_crate: Node3D
+var airdrop_button: Button
+const AIRDROP_SPAWN_SECONDS := 60.0
 var safe_zone_damage := 5
 var repair_button: Button
 var gun_visual: Node3D
@@ -193,6 +199,76 @@ func _update_safe_zone(delta: float) -> void:
 				_end_game(false)
 	else:
 		safe_zone_damage_timer = 0.0
+
+func _spawn_airdrop() -> void:
+	if airdrop_spawned or not game_started or training_mode:
+		return
+	airdrop_spawned = true
+	airdrop_crate = Node3D.new()
+	airdrop_crate.name = "SupplyAirdrop"
+	var drop_angle := randf_range(0.0, TAU)
+	var drop_distance := randf_range(8.0, maxf(9.0, safe_zone_radius * 0.65))
+	airdrop_crate.position = Vector3(cos(drop_angle) * drop_distance, 0.0, sin(drop_angle) * drop_distance)
+	var box := MeshInstance3D.new()
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = Vector3(1.8, 1.2, 1.8)
+	box.mesh = box_mesh
+	box.position.y = 0.7
+	var box_material := StandardMaterial3D.new()
+	box_material.albedo_color = Color(0.75, 0.12, 0.08)
+	box_material.metallic = 0.2
+	box.material_override = box_material
+	airdrop_crate.add_child(box)
+	var lid := MeshInstance3D.new()
+	var lid_mesh := BoxMesh.new()
+	lid_mesh.size = Vector3(1.9, 0.18, 1.9)
+	lid.mesh = lid_mesh
+	lid.position.y = 1.38
+	var lid_material := StandardMaterial3D.new()
+	lid_material.albedo_color = Color(0.95, 0.72, 0.18)
+	lid.material_override = lid_material
+	airdrop_crate.add_child(lid)
+	var beacon := MeshInstance3D.new()
+	var beacon_mesh := CylinderMesh.new()
+	beacon_mesh.top_radius = 0.12
+	beacon_mesh.bottom_radius = 0.12
+	beacon_mesh.height = 7.0
+	beacon.mesh = beacon_mesh
+	beacon.position.y = 4.8
+	var beacon_material := StandardMaterial3D.new()
+	beacon_material.albedo_color = Color(1.0, 0.15, 0.08, 0.35)
+	beacon_material.emission_enabled = true
+	beacon_material.emission = Color(0.9, 0.05, 0.02)
+	beacon_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beacon.material_override = beacon_material
+	airdrop_crate.add_child(beacon)
+	add_child(airdrop_crate)
+	message_label.text = "AIR DROP ARRIVED! FIND THE RED BEACON"
+	_update_hud()
+
+func _update_airdrop(delta: float) -> void:
+	if training_mode or airdrop_collected or airdrop_spawned:
+		return
+	airdrop_elapsed += delta
+	if airdrop_elapsed >= AIRDROP_SPAWN_SECONDS:
+		_spawn_airdrop()
+
+func _collect_airdrop() -> void:
+	if not game_started or game_over:
+		return
+	if not is_instance_valid(airdrop_crate):
+		message_label.text = "NO AIR DROP AVAILABLE"
+		return
+	if player.global_position.distance_to(airdrop_crate.global_position) > 3.5:
+		message_label.text = "MOVE CLOSER TO THE AIR DROP"
+		return
+	reserve_ammo += 60
+	grenades += 1
+	medkits += 1
+	airdrop_collected = true
+	airdrop_crate.queue_free()
+	message_label.text = "SUPPLY COLLECTED: +60 AMMO, +1 GRENADE, +1 MEDKIT"
+	_update_hud()
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
@@ -527,6 +603,20 @@ func _build_hud() -> void:
 	layer.add_child(repair_button)
 	repair_button.pressed.connect(_repair_vehicle)
 
+	airdrop_button = Button.new()
+	airdrop_button.text = "LOOT AIRDROP"
+	airdrop_button.custom_minimum_size = Vector2(125, 52)
+	airdrop_button.anchor_left = 0.0
+	airdrop_button.anchor_top = 1.0
+	airdrop_button.anchor_right = 0.0
+	airdrop_button.anchor_bottom = 1.0
+	airdrop_button.offset_left = 18
+	airdrop_button.offset_top = -375
+	airdrop_button.offset_right = 150
+	airdrop_button.offset_bottom = -320
+	layer.add_child(airdrop_button)
+	airdrop_button.pressed.connect(_collect_airdrop)
+
 	var reload_button := Button.new()
 	reload_button.text = "RELOAD"
 	reload_button.custom_minimum_size = Vector2(100, 55)
@@ -631,6 +721,7 @@ func _physics_process(delta: float) -> void:
 	fire_timer = maxf(0.0, fire_timer - delta)
 	vehicle_collision_timer = maxf(0.0, vehicle_collision_timer - delta)
 	_update_safe_zone(delta)
+	_update_airdrop(delta)
 	ability_active_timer = maxf(0.0, ability_active_timer - delta)
 	ability_cooldown_timer = maxf(0.0, ability_cooldown_timer - delta)
 	if ability_button:
@@ -866,7 +957,7 @@ func _restart_game() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nSAFE ZONE: %.0fm\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [safe_zone_radius, str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
