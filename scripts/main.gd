@@ -13,6 +13,14 @@ const ENEMY_ATTACK_RANGE := 1.8
 const ENEMY_ATTACK_DELAY := 1.0
 
 var player: CharacterBody3D
+
+var network_address_input: LineEdit
+var network_port_input: LineEdit
+var network_status_label: Label
+var remote_players: Dictionary = {}
+var network_sync_timer := 0.0
+const ONLINE_PORT := 2456
+const ONLINE_MAX_CLIENTS := 50
 var camera_pivot: Node3D
 var player_camera: Camera3D
 var scope_enabled := false
@@ -184,6 +192,13 @@ func _ready() -> void:
 	_build_character_selector()
 	_update_hud()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	multiplayer.peer_connected.connect(_on_network_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_network_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_network_connected)
+	multiplayer.connection_failed.connect(_on_network_connection_failed)
+	multiplayer.server_disconnected.connect(_on_network_server_disconnected)
+	if OS.get_cmdline_user_args().has("--server"):
+		_start_dedicated_server()
 
 func _build_world() -> void:
 	var world_env := WorldEnvironment.new()
@@ -1229,6 +1244,7 @@ func _physics_process(delta: float) -> void:
 	# Movement and action state are handled before collision resolution.
 	var position_before_move := player.global_position
 	player.move_and_slide()
+	_send_online_player_state(delta)
 	distance_travelled += position_before_move.distance_to(player.global_position)
 	if landing_in_progress and player.is_on_floor():
 		_finish_landing()
@@ -1848,6 +1864,33 @@ func _build_character_selector() -> void:
 	lobby_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layout.add_child(lobby_hint)
 
+	var online_heading := Label.new()
+	online_heading.text = "ONLINE MULTIPLAYER (INTERNET)"
+	online_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	online_heading.add_theme_font_size_override("font_size", 19)
+	layout.add_child(online_heading)
+	network_address_input = LineEdit.new()
+	network_address_input.placeholder_text = "Public server IP or domain"
+	network_address_input.text = ""
+	network_address_input.custom_minimum_size = Vector2(250, 42)
+	layout.add_child(network_address_input)
+	network_port_input = LineEdit.new()
+	network_port_input.placeholder_text = "UDP Port (default 2456)"
+	network_port_input.text = str(ONLINE_PORT)
+	network_port_input.custom_minimum_size = Vector2(250, 38)
+	layout.add_child(network_port_input)
+	var online_join_button := Button.new()
+	online_join_button.text = "JOIN ONLINE SERVER"
+	online_join_button.custom_minimum_size = Vector2(210, 48)
+	online_join_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	online_join_button.pressed.connect(_join_online_server)
+	layout.add_child(online_join_button)
+	network_status_label = Label.new()
+	network_status_label.text = "OFFLINE - PUBLIC SERVER REQUIRED"
+	network_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	network_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(network_status_label)
+
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout.add_child(scroll)
@@ -2164,3 +2207,127 @@ func _activate_ability() -> void:
 			return
 	ability_cooldown_timer = 15.0
 	_update_hud()
+
+ 
+func _start_dedicated_server() -> void:
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(ONLINE_PORT, ONLINE_MAX_CLIENTS)
+	if err != OK:
+		push_error("Online server could not start: " + error_string(err))
+		return
+	multiplayer.multiplayer_peer = peer
+	game_started = true
+	print("SURVIVAL KING dedicated server listening on UDP %d for up to %d players" % [ONLINE_PORT, ONLINE_MAX_CLIENTS])
+
+func _join_online_server() -> void:
+	if multiplayer.multiplayer_peer != null:
+		message_label.text = "ALREADY CONNECTED OR CONNECTING"
+		return
+	var address := network_address_input.text.strip_edges()
+	var port_text := network_port_input.text.strip_edges()
+	var port := ONLINE_PORT if port_text.is_empty() else int(port_text)
+	if address.is_empty() or port < 1 or port > 65535:
+		network_status_label.text = "ENTER A PUBLIC SERVER IP/DOMAIN AND VALID PORT"
+		return
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client(address, port)
+	if err != OK:
+		network_status_label.text = "CONNECTION ERROR: " + error_string(err)
+		return
+	multiplayer.multiplayer_peer = peer
+	network_status_label.text = "CONNECTING TO " + address + ":" + str(port) + " ..."
+	message_label.text = "CONNECTING TO ONLINE SERVER"
+
+func _on_network_connected() -> void:
+	if network_status_label:
+		network_status_label.text = "ONLINE - CONNECTED (PLAYER ID %d)" % multiplayer.get_unique_id()
+	message_label.text = "ONLINE SERVER CONNECTED"
+
+func _on_network_connection_failed() -> void:
+	multiplayer.multiplayer_peer = null
+	if network_status_label:
+		network_status_label.text = "CONNECTION FAILED - CHECK SERVER IP, UDP PORT AND INTERNET"
+	message_label.text = "ONLINE CONNECTION FAILED"
+
+func _on_network_server_disconnected() -> void:
+	multiplayer.multiplayer_peer = null
+	_clear_remote_players()
+	if network_status_label:
+		network_status_label.text = "SERVER DISCONNECTED"
+	message_label.text = "SERVER DISCONNECTED"
+
+func _on_network_peer_connected(peer_id: int) -> void:
+	if not multiplayer.is_server():
+		return
+	for existing_id in multiplayer.get_peers():
+		if existing_id != peer_id:
+			rpc_id(peer_id, "_rpc_spawn_remote_player", existing_id)
+	rpc_id(peer_id, "_rpc_spawn_remote_player", 1)
+	for existing_id in multiplayer.get_peers():
+		if existing_id != peer_id:
+			rpc_id(existing_id, "_rpc_spawn_remote_player", peer_id)
+	print("Online player connected: ", peer_id)
+
+func _on_network_peer_disconnected(peer_id: int) -> void:
+	if multiplayer.is_server():
+		rpc("_rpc_remove_remote_player", peer_id)
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_spawn_remote_player(peer_id: int) -> void:
+	if peer_id == multiplayer.get_unique_id() or remote_players.has(peer_id):
+		return
+	var avatar := Node3D.new()
+	avatar.name = "OnlinePlayer_%d" % peer_id
+	var body := MeshInstance3D.new()
+	var capsule := CapsuleMesh.new()
+	capsule.radius = 0.48
+	capsule.height = 1.9
+	body.mesh = capsule
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color.from_hsv(fposmod(float(peer_id) * 0.137, 1.0), 0.78, 0.95)
+	body.material_override = material
+	avatar.add_child(body)
+	avatar.position = Vector3(float(peer_id % 7) * 2.0 - 6.0, 0.95, -6.0)
+	add_child(avatar)
+	remote_players[peer_id] = avatar
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_update_remote_player(peer_id: int, position: Vector3, rotation_y: float) -> void:
+	if peer_id == multiplayer.get_unique_id():
+		return
+	if not remote_players.has(peer_id):
+		_rpc_spawn_remote_player(peer_id)
+	var avatar: Node3D = remote_players.get(peer_id)
+	if is_instance_valid(avatar):
+		avatar.global_position = avatar.global_position.lerp(position, 0.65)
+		avatar.rotation.y = rotation_y
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_remove_remote_player(peer_id: int) -> void:
+	if remote_players.has(peer_id):
+		var avatar: Node3D = remote_players[peer_id]
+		if is_instance_valid(avatar):
+			avatar.queue_free()
+		remote_players.erase(peer_id)
+
+@rpc("any_peer", "unreliable")
+func _rpc_submit_player_state(peer_id: int, position: Vector3, rotation_y: float) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != peer_id:
+		return
+	var safe_position := Vector3(clampf(position.x, -48.0, 48.0), clampf(position.y, 0.0, 30.0), clampf(position.z, -48.0, 48.0))
+	_rpc_update_remote_player.rpc(peer_id, safe_position, rotation_y)
+
+func _send_online_player_state(delta: float) -> void:
+	if multiplayer.multiplayer_peer == null or multiplayer.is_server() or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return
+	network_sync_timer += delta
+	if network_sync_timer >= 0.1 and is_instance_valid(player):
+		network_sync_timer = 0.0
+		rpc_id(1, "_rpc_submit_player_state", multiplayer.get_unique_id(), player.global_position, player.rotation.y)
+
+func _clear_remote_players() -> void:
+	for peer_id in remote_players.keys():
+		var avatar: Node3D = remote_players[peer_id]
+		if is_instance_valid(avatar):
+			avatar.queue_free()
+	remote_players.clear()
