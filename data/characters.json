@@ -1,0 +1,467 @@
+{
+  "title": "SURVIVAL KING Original Character Roster",
+  "version": 1,
+  "description": "65 original playable character concepts. These are not copies of Free Fire characters. Ability effects are design targets and must be implemented and balanced in gameplay.",
+  "counts": {
+    "male": 41,
+    "female": 24,
+    "total": 65
+  },
+  "characters": [
+    {
+      "id": 1,
+      "name": "Aarav",
+      "gender": "male",
+      "role": "Scout",
+      "ability": "Quick reload"
+    },
+    {
+      "id": 2,
+      "name": "Veer",
+      "gender": "male",
+      "role": "Medic",
+      "ability": "Extra sprint"
+    },
+    {
+      "id": 3,
+      "name": "Rudra",
+      "gender": "male",
+      "role": "Assault",
+      "ability": "Brief damage shield"
+    },
+    {
+      "id": 4,
+      "name": "Kabir",
+      "gender": "male",
+      "role": "Defender",
+      "ability": "Faster medkit"
+    },
+    {
+      "id": 5,
+      "name": "Arjun",
+      "gender": "male",
+      "role": "Support",
+      "ability": "Steady aim"
+    },
+    {
+      "id": 6,
+      "name": "Rehan",
+      "gender": "male",
+      "role": "Scout",
+      "ability": "Quiet footsteps"
+    },
+    {
+      "id": 7,
+      "name": "Ishaan",
+      "gender": "male",
+      "role": "Medic",
+      "ability": "Extra starting ammo"
+    },
+    {
+      "id": 8,
+      "name": "Dev",
+      "gender": "male",
+      "role": "Assault",
+      "ability": "Shorter cooldown"
+    },
+    {
+      "id": 9,
+      "name": "Yuvaan",
+      "gender": "male",
+      "role": "Defender",
+      "ability": "Faster revive"
+    },
+    {
+      "id": 10,
+      "name": "Shaurya",
+      "gender": "male",
+      "role": "Support",
+      "ability": "Reduced fall damage"
+    },
+    {
+      "id": 11,
+      "name": "Zayn",
+      "gender": "male",
+      "role": "Scout",
+      "ability": "Temporary speed boost"
+    },
+    {
+      "id": 12,
+      "name": "Neil",
+      "gender": "male",
+      "role": "Medic",
+      "ability": "Longer scan range"
+    },
+    {
+      "id": 13,
+      "name": "Ayaan",
+      "gender": "male",
+      "role": "Assault",
+      "ability": "Small armor bonus"
+    },
+    {
+      "id": 14,
+      "name": "Vivaan",
+      "gender": "male",
+      "role": "Defender",
+      "ability": "Faster weapon swap"
+    },
+    {
+      "id": 15,
+      "name": "Kiaan",
+      "gender": "male",
+      "role": "Support",
+      "ability": "Recover health after a safe elimination"
+    },
+    {
+      "id": 16,
+      "name": "Advik",
+      "gender": "male",
+      "role": "Scout",
+      "ability": "Reduced recoil"
+    },
+    {
+      "id": 17,
+      "name": "Rohan",
+      "gender": "male",
+      "role": "Medic",
+      "ability": "Longer sprint"
+    },
+    {
+      "id": 18,
+      "name": "Samir",
+      "gender": "male",
+      "role": "Assault",
+      "ability": "More accurate first shot"
+    },
+    {
+      "id": 19,
+      "name": "Manav",
+      "gender": "male",
+      "role": "Defender",
+      "ability": "Faster loot pickup"
+    },
+    {
+      "id": 20,
+      "name": "Dhruv",
+      "gender": "male",
+      "role": "Support",
+      "ability": "Brief movement boost after taking damage"
+    },
+    {
+      "id": 21,
+      "name": "Aryan",
+      "gender": "male",
+      "role": "Scout",
+      "ability": "Extra reserve ammo"
+    },
+    {
+      "id": 22,
+      "name": "Kunal",
+      "gender": "male",
+      "role": "Medic",
+      "ability": "Quicker reload while low on health"
+    },
+    {
+      "id": 23,
+      "name": "Parth",
+      "gender": "male",
+      "role": "Assault",
+      "ability": "Short enemy detection pulse"
+    },
+    {
+      "id": 24,
+      "name": "Nikhil",
+      "gender": "male",
+      "role": "Defender",
+      "ability": "Reduced explosive damage"
+    },
+    {
+      "id": 25,
+      "name": "Om",
+      "gender": "male",
+      "role": "Support",
+      "ability": "Faster crouch movement"
+    },
+    {
+      "id": 26,
+      "name": "Ranveer",
+      "gender": "male",
+      "role": "Scout",
+      "ability": "Temporary shield after revive"
+    },
+    {
+      "id": 27,
+      "name": "Yash",
+      "gender": "male",
+      "role": "Medic",
+      "ability": "Faster healing over time"
+    },
+    {
+      "id": 28,
+      "name": "Vihaan",
+      "gender": "male",
+      "role": "Assault",
+      "ability": "Improved jump control"
+    },
+    {
+      "id": 29,
+      "name": "Krish",
+      "gender": "male",
+      "role": "Defender",
+      "ability": "Longer minimap reveal"
+    },
+    {
+      "id": 30,
+      "name": "Samar",
+      "gender": "male",
+      "role": "Support",
+      "ability": "Brief sprint after a knock"
+    },
+    {
+      "id": 31,
+      "name": "Abeer",
+      "gender": "male",
+      "role": "Scout",
+      "ability": "Reduced weapon sway"
+    },
+    {
+      "id": 32,
+      "name": "Laksh",
+      "gender": "male",
+      "role": "Medic",
+      "ability": "Faster revive interaction"
+    },
+    {
+      "id": 33,
+      "name": "Ritvik",
+      "gender": "male",
+      "role": "Assault",
+      "ability": "Extra armor durability"
+    },
+    {
+      "id": 34,
+      "name": "Harsh",
+      "gender": "male",
+      "role": "Defender",
+      "ability": "Quieter movement while crouched"
+    },
+    {
+      "id": 35,
+      "name": "Tanish",
+      "gender": "male",
+      "role": "Support",
+      "ability": "Shorter medkit use time"
+    },
+    {
+      "id": 36,
+      "name": "Akhil",
+      "gender": "male",
+      "role": "Scout",
+      "ability": "Small stamina recovery"
+    },
+    {
+      "id": 37,
+      "name": "Mahir",
+      "gender": "male",
+      "role": "Medic",
+      "ability": "Improved loot detection"
+    },
+    {
+      "id": 38,
+      "name": "Pranav",
+      "gender": "male",
+      "role": "Assault",
+      "ability": "Reduced reload interruption"
+    },
+    {
+      "id": 39,
+      "name": "Jay",
+      "gender": "male",
+      "role": "Defender",
+      "ability": "Brief speed after landing"
+    },
+    {
+      "id": 40,
+      "name": "Eshan",
+      "gender": "male",
+      "role": "Support",
+      "ability": "Slightly wider scan pulse"
+    },
+    {
+      "id": 41,
+      "name": "Raghav",
+      "gender": "male",
+      "role": "Scout",
+      "ability": "Bonus health on match start"
+    },
+    {
+      "id": 42,
+      "name": "Aadhya",
+      "gender": "female",
+      "role": "Scout",
+      "ability": "Faster healing"
+    },
+    {
+      "id": 43,
+      "name": "Anaya",
+      "gender": "female",
+      "role": "Medic",
+      "ability": "Quiet footsteps"
+    },
+    {
+      "id": 44,
+      "name": "Myra",
+      "gender": "female",
+      "role": "Assault",
+      "ability": "Quick weapon swap"
+    },
+    {
+      "id": 45,
+      "name": "Kiara",
+      "gender": "female",
+      "role": "Defender",
+      "ability": "Short scan pulse"
+    },
+    {
+      "id": 46,
+      "name": "Ira",
+      "gender": "female",
+      "role": "Support",
+      "ability": "Extra reserve ammo"
+    },
+    {
+      "id": 47,
+      "name": "Saanvi",
+      "gender": "female",
+      "role": "Scout",
+      "ability": "Brief speed boost"
+    },
+    {
+      "id": 48,
+      "name": "Diya",
+      "gender": "female",
+      "role": "Medic",
+      "ability": "Reduced fall damage"
+    },
+    {
+      "id": 49,
+      "name": "Meera",
+      "gender": "female",
+      "role": "Assault",
+      "ability": "Faster revive"
+    },
+    {
+      "id": 50,
+      "name": "Tara",
+      "gender": "female",
+      "role": "Defender",
+      "ability": "Steady first shot"
+    },
+    {
+      "id": 51,
+      "name": "Riya",
+      "gender": "female",
+      "role": "Support",
+      "ability": "Faster loot pickup"
+    },
+    {
+      "id": 52,
+      "name": "Navya",
+      "gender": "female",
+      "role": "Scout",
+      "ability": "Small armor bonus"
+    },
+    {
+      "id": 53,
+      "name": "Avni",
+      "gender": "female",
+      "role": "Medic",
+      "ability": "Longer sprint"
+    },
+    {
+      "id": 54,
+      "name": "Zoya",
+      "gender": "female",
+      "role": "Assault",
+      "ability": "Reduced recoil"
+    },
+    {
+      "id": 55,
+      "name": "Siya",
+      "gender": "female",
+      "role": "Defender",
+      "ability": "Quicker medkit"
+    },
+    {
+      "id": 56,
+      "name": "Pari",
+      "gender": "female",
+      "role": "Support",
+      "ability": "Improved jump control"
+    },
+    {
+      "id": 57,
+      "name": "Naira",
+      "gender": "female",
+      "role": "Scout",
+      "ability": "Shorter cooldown"
+    },
+    {
+      "id": 58,
+      "name": "Aisha",
+      "gender": "female",
+      "role": "Medic",
+      "ability": "Temporary shield after revive"
+    },
+    {
+      "id": 59,
+      "name": "Kavya",
+      "gender": "female",
+      "role": "Assault",
+      "ability": "Improved loot detection"
+    },
+    {
+      "id": 60,
+      "name": "Misha",
+      "gender": "female",
+      "role": "Defender",
+      "ability": "Minimap reveal pulse"
+    },
+    {
+      "id": 61,
+      "name": "Ishita",
+      "gender": "female",
+      "role": "Support",
+      "ability": "Faster crouch movement"
+    },
+    {
+      "id": 62,
+      "name": "Rhea",
+      "gender": "female",
+      "role": "Scout",
+      "ability": "Extra starting ammo"
+    },
+    {
+      "id": 63,
+      "name": "Vanya",
+      "gender": "female",
+      "role": "Medic",
+      "ability": "Recover health after safe elimination"
+    },
+    {
+      "id": 64,
+      "name": "Naina",
+      "gender": "female",
+      "role": "Assault",
+      "ability": "Reduced explosive damage"
+    },
+    {
+      "id": 65,
+      "name": "Aarohi",
+      "gender": "female",
+      "role": "Defender",
+      "ability": "Brief movement boost after damage"
+    }
+  ]
+}
