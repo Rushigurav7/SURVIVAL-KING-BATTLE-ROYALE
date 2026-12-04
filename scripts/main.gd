@@ -38,8 +38,12 @@ var ground_material: StandardMaterial3D
 var world_environment: WorldEnvironment
 var map_status_label: Label
 var arena_obstacles: Array[Node3D] = []
+var diamonds := 500
+var training_mode := false
+var emote_button: Button
 
 func _ready() -> void:
+	_load_wallet()
 	_build_world()
 	_build_player()
 	_build_enemies()
@@ -218,6 +222,20 @@ func _build_hud() -> void:
 	ability_button.pressed.connect(_activate_ability)
 
 
+	emote_button = Button.new()
+	emote_button.text = "EMOTE"
+	emote_button.custom_minimum_size = Vector2(110, 55)
+	emote_button.anchor_left = 1.0
+	emote_button.anchor_top = 1.0
+	emote_button.anchor_right = 1.0
+	emote_button.anchor_bottom = 1.0
+	emote_button.offset_left = -390
+	emote_button.offset_top = -110
+	emote_button.offset_right = -275
+	emote_button.offset_bottom = -55
+	layer.add_child(emote_button)
+	emote_button.pressed.connect(_open_emote_menu)
+
 	var character_button := Button.new()
 	character_button.text = "CHARACTER"
 	character_button.custom_minimum_size = Vector2(125, 52)
@@ -299,7 +317,7 @@ func _physics_process(delta: float) -> void:
 	_update_hud()
 
 func _update_enemy_ai(delta: float) -> void:
-	if enemies.is_empty():
+	if enemies.is_empty() or training_mode:
 		return
 	enemy_attack_timer = maxf(0.0, enemy_attack_timer - delta)
 	for enemy in enemies:
@@ -341,10 +359,12 @@ func _fire() -> void:
 		enemies.erase(closest)
 		closest.queue_free()
 		eliminations += 1
-		message_label.text = "ENEMY ELIMINATED!"
+		diamonds += 10
+		_save_wallet()
+		message_label.text = "ENEMY ELIMINATED! +10 DIAMONDS"
 	else:
 		message_label.text = "NO ENEMY IN RANGE"
-	if enemies.is_empty():
+	if enemies.is_empty() and not training_mode:
 		_end_game(true)
 	_update_hud()
 
@@ -476,13 +496,20 @@ func _build_character_selector() -> void:
 	lobby_actions.columns = 3
 	lobby_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	layout.add_child(lobby_actions)
-	for section in ["STORE", "COLLECTION", "SETTINGS"]:
+	for section in ["DIAMONDS", "STORE", "COLLECTION", "SETTINGS"]:
 		var section_button := Button.new()
 		section_button.text = section
-		section_button.custom_minimum_size = Vector2(95, 44)
+		section_button.custom_minimum_size = Vector2(88, 44)
 		section_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		section_button.pressed.connect(_open_lobby_section.bind(section))
 		lobby_actions.add_child(section_button)
+
+	var training_button := Button.new()
+	training_button.text = "TRAINING GROUND"
+	training_button.custom_minimum_size = Vector2(180, 48)
+	training_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	training_button.pressed.connect(_start_training)
+	layout.add_child(training_button)
 
 	var start_button := Button.new()
 	start_button.text = "START MATCH"
@@ -495,10 +522,62 @@ func _build_character_selector() -> void:
 		_update_character_status()
 	_apply_character_look()
 
+func _load_wallet() -> void:
+	var wallet := ConfigFile.new()
+	var err := wallet.load("user://wallet.cfg")
+	if err == OK:
+		diamonds = int(wallet.get_value("wallet", "diamonds", 500))
+	else:
+		diamonds = 500
+		_save_wallet()
+
+func _save_wallet() -> void:
+	var wallet := ConfigFile.new()
+	wallet.set_value("wallet", "diamonds", diamonds)
+	wallet.save("user://wallet.cfg")
+
+func _start_training() -> void:
+	training_mode = true
+	game_over = false
+	health = PLAYER_HP
+	ammo = MAX_AMMO
+	for enemy in enemies:
+		if is_instance_valid(enemy):
+			enemy.position = Vector3(randf_range(-18, 18), 0.95, randf_range(-22, -8))
+	if character_selector:
+		character_selector.visible = false
+	game_started = true
+	message_label.text = "TRAINING GROUND - PRACTICE MODE"
+	_update_hud()
+
+func _open_emote_menu() -> void:
+	if not game_started or game_over:
+		return
+	var popup := PopupMenu.new()
+	popup.add_item("Wave", 0)
+	popup.add_item("Dance", 1)
+	popup.add_item("Laugh", 2)
+	popup.add_item("Victory", 3)
+	add_child(popup)
+	popup.id_pressed.connect(_play_emote)
+	popup.popup(Rect2i(Vector2i(250, 250), Vector2i(220, 180)))
+	popup.popup_hide.connect(popup.queue_free)
+
+func _play_emote(emote_id: int) -> void:
+	var names := ["WAVE", "DANCE", "LAUGH", "VICTORY"]
+	message_label.text = "EMOTE: " + names[clampi(emote_id, 0, names.size() - 1)]
+	if player:
+		var tween := create_tween()
+		tween.tween_property(player, "rotation:y", player.rotation.y + TAU, 0.65)
+		tween.parallel().tween_property(player, "scale", Vector3(1.12, 1.12, 1.12), 0.25)
+		tween.tween_property(player, "scale", Vector3.ONE, 0.25)
+
 func _open_lobby_section(section: String) -> void:
 	var dialog := AcceptDialog.new()
 	dialog.title = "SURVIVAL KING - " + section
 	match section:
+		"DIAMONDS":
+			dialog.dialog_text = "DIAMONDS: %d\\nEarn 10 diamonds for each enemy eliminated. Demo points only; purchases are not connected." % diamonds
 		"STORE":
 			dialog.dialog_text = "STORE\nCharacter skins and items will be added here. No purchases are active yet."
 		"COLLECTION":
