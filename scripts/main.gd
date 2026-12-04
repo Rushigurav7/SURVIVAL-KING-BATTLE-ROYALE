@@ -356,8 +356,11 @@ func _fire() -> void:
 				best_distance = distance
 				closest = enemy
 	if closest != null:
-		enemies.erase(closest)
-		closest.queue_free()
+		if training_mode:
+			closest.position = Vector3(randf_range(-18, 18), 0.95, randf_range(-22, -8))
+		else:
+			enemies.erase(closest)
+			closest.queue_free()
 		eliminations += 1
 		diamonds += 10
 		_save_wallet()
@@ -392,7 +395,7 @@ func _restart_game() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\nHP: %d   AMMO: %d/%d\nELIMS: %d   ENEMIES: %d" % [health, ammo, MAX_AMMO, eliminations, enemies.size()]
+		hud_label.text = "SURVIVAL KING\nHP: %d   AMMO: %d/%d\nELIMS: %d   ENEMIES: %d\nDIAMONDS: %d" % [health, ammo, MAX_AMMO, eliminations, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
@@ -711,6 +714,7 @@ func _open_character_selector() -> void:
 		game_started = false
 
 func _start_match() -> void:
+	training_mode = false
 	if character_selector:
 		character_selector.visible = false
 	game_started = true
