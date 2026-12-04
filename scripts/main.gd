@@ -202,7 +202,9 @@ func _update_safe_zone(delta: float) -> void:
 			health = maxi(0, health - safe_zone_damage)
 			message_label.text = "OUTSIDE SAFE ZONE! -%d HP" % safe_zone_damage
 			if health <= 0:
-				_end_game(false)
+				player_downed = true
+				revive_timer = 0.0
+				message_label.text = "YOU ARE DOWN! TEAMMATE IS RESCUING YOU"
 	else:
 		safe_zone_damage_timer = 0.0
 
