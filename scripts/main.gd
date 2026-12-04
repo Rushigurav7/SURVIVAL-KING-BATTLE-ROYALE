@@ -80,6 +80,16 @@ var damage_popup_label: Label
 var achievement_label: Label
 var achievement_unlocked := false
 var total_survival_seconds := 0.0
+var damage_received_total := 0
+var ground_loot_collected := 0
+var ammo_crates_collected := 0
+var medkits_used_total := 0
+var grenades_thrown_total := 0
+var grenade_eliminations_total := 0
+var distance_travelled := 0.0
+var best_kill_streak := 0
+var first_blood_claimed := false
+var survival_mission_claimed := false
 var hud_label: Label
 var message_label: Label
 var fire_timer := 0.0
@@ -1138,6 +1148,13 @@ func _physics_process(delta: float) -> void:
 	fire_timer = maxf(0.0, fire_timer - delta)
 	match_elapsed += delta
 	total_survival_seconds += delta
+	if total_survival_seconds >= 60.0 and not survival_mission_claimed:
+		survival_mission_claimed = true
+		diamonds += 25
+		player_xp += 25
+		_save_wallet()
+		if achievement_label:
+			achievement_label.text = "SURVIVOR MISSION COMPLETE! +25 DIAMONDS"
 	if low_health_warning_label:
 		low_health_warning_label.text = "LOW HEALTH! USE MEDKIT" if health <= 30 else ""
 	if ammo_warning_label:
@@ -1210,7 +1227,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		player.velocity.y = 0.0
 	# Movement and action state are handled before collision resolution.
+	var position_before_move := player.global_position
 	player.move_and_slide()
+	distance_travelled += position_before_move.distance_to(player.global_position)
 	if landing_in_progress and player.is_on_floor():
 		_finish_landing()
 	if in_vehicle and is_instance_valid(vehicle):
@@ -1256,6 +1275,7 @@ func _update_enemy_ai(delta: float) -> void:
 				incoming_damage -= absorbed
 			if str(selected_character.get("ability_type", "")) == "samurai_guard" and ability_active_timer > 0.0:
 				incoming_damage = maxi(1, int(ceil(float(ENEMY_DAMAGE) * 0.5)))
+			damage_received_total += incoming_damage
 			health = maxi(0, health - incoming_damage)
 			enemy_attack_timer = ENEMY_ATTACK_DELAY
 			if health <= 0:
@@ -1399,6 +1419,12 @@ func _fire() -> void:
 				kill_streak = 1
 				multi_kill_count = 1
 			last_kill_time = match_elapsed
+			best_kill_streak = maxi(best_kill_streak, kill_streak)
+			if eliminations == 1 and not first_blood_claimed:
+				first_blood_claimed = true
+				diamonds += 15
+				if achievement_label:
+					achievement_label.text = "FIRST BLOOD! +15 DIAMONDS"
 			var kill_reward := 10
 			if kill_streak >= 3:
 				kill_reward += 5
@@ -1462,6 +1488,7 @@ func _use_medkit() -> void:
 		message_label.text = "NO MEDKIT NEEDED OR AVAILABLE"
 		return
 	medkits -= 1
+	medkits_used_total += 1
 	health = mini(PLAYER_HP, health + 40)
 	message_label.text = "MEDKIT USED: +40 HP"
 	_update_hud()
@@ -1471,6 +1498,7 @@ func _throw_grenade() -> void:
 		message_label.text = "NO GRENADE AVAILABLE"
 		return
 	grenades -= 1
+	grenades_thrown_total += 1
 	var hit_count := 0
 	for enemy in enemies.duplicate():
 		if is_instance_valid(enemy) and player.global_position.distance_to(enemy.global_position) <= 12.0:
@@ -1479,6 +1507,11 @@ func _throw_grenade() -> void:
 			hit_count += 1
 	if hit_count > 0:
 		eliminations += hit_count
+		grenade_eliminations_total += hit_count
+		best_kill_streak = maxi(best_kill_streak, hit_count)
+		if not first_blood_claimed and hit_count > 0:
+			first_blood_claimed = true
+			diamonds += 15
 		diamonds += hit_count * 10
 		_save_wallet()
 	message_label.text = "GRENADE HIT: %d ENEMY(IES)" % hit_count
@@ -1541,6 +1574,7 @@ func _pickup_ammo() -> void:
 		message_label.text = "MOVE CLOSER TO AN AMMO CRATE"
 		return
 	reserve_ammo = mini(reserve_ammo_capacity, reserve_ammo + 30)
+	ammo_crates_collected += 1
 	ammo_pickups.erase(nearest)
 	nearest.queue_free()
 	message_label.text = "AMMO PICKED UP: +30 RESERVE"
@@ -1653,6 +1687,7 @@ func _pickup_ground_loot() -> void:
 		message_label.text = "MOVE CLOSER TO LOOT"
 		return
 	var kind := str(nearest.get_meta("kind", ""))
+	ground_loot_collected += 1
 	match kind:
 		"WEAPON":
 			weapon_magazines[active_weapon_index] = ammo
@@ -1768,7 +1803,7 @@ func _update_drop_location_button() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nLEVEL: %d  XP: %d/%d\\nKILLS: %d  STREAK: %d\\nACCURACY: %.0f%%  DAMAGE: %d\\nCOMPASS: %s\\nSTAMINA: %.0f%%\\nMOVE: %s\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nHELMET: %d\\nBACKPACK: %d (AMMO CAP %d)\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nBOOSTS: S%.0f D%.0f SH%.0f\\nSMOKE: %d ARMOR KITS: %d\\nUPGRADES: W%d MAG%d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [player_level, player_xp, xp_to_next_level, eliminations, kill_streak, (float(shots_hit) / float(maxi(1, shots_fired))) * 100.0, damage_dealt_total, "N" if absf(player.rotation.y) < 0.785 else ("E" if player.rotation.y > 0.785 and player.rotation.y < 2.356 else ("S" if absf(player.rotation.y) >= 2.356 else "W")), stamina, "SLIDING" if sliding_timer > 0.0 else ("CROUCH" if crouching else ("SPRINT" if sprinting and stamina > 0.0 else "NORMAL")), safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, helmet_durability, backpack_level, reserve_ammo_capacity, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, speed_boost_timer, damage_boost_timer, shield_boost_timer, smoke_grenades, armor_repair_kits, weapon_damage_level, extended_mag_level, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nLEVEL: %d  XP: %d/%d\\nDISTANCE: %.0fm  BEST STREAK: %d\\nLOOT: %d  AMMO CRATES: %d\\nDAMAGE TAKEN: %d  MEDKITS: %d\\nGRENADES: %d  GRENADE KILLS: %d\\nKILLS: %d  STREAK: %d\\nACCURACY: %.0f%%  DAMAGE: %d\\nCOMPASS: %s\\nSTAMINA: %.0f%%\\nMOVE: %s\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nHELMET: %d\\nBACKPACK: %d (AMMO CAP %d)\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nBOOSTS: S%.0f D%.0f SH%.0f\\nSMOKE: %d ARMOR KITS: %d\\nUPGRADES: W%d MAG%d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [player_level, player_xp, xp_to_next_level, distance_travelled, best_kill_streak, ground_loot_collected, ammo_crates_collected, damage_received_total, medkits_used_total, grenades_thrown_total, grenade_eliminations_total, eliminations, kill_streak, (float(shots_hit) / float(maxi(1, shots_fired))) * 100.0, damage_dealt_total, "N" if absf(player.rotation.y) < 0.785 else ("E" if player.rotation.y > 0.785 and player.rotation.y < 2.356 else ("S" if absf(player.rotation.y) >= 2.356 else "W")), stamina, "SLIDING" if sliding_timer > 0.0 else ("CROUCH" if crouching else ("SPRINT" if sprinting and stamina > 0.0 else "NORMAL")), safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, helmet_durability, backpack_level, reserve_ammo_capacity, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, speed_boost_timer, damage_boost_timer, shield_boost_timer, smoke_grenades, armor_repair_kits, weapon_damage_level, extended_mag_level, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
