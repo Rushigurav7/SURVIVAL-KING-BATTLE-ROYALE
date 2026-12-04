@@ -26,6 +26,12 @@ var ammo := STARTING_AMMO
 var reserve_ammo := 90
 var weapon_magazines: Array[int] = [30, 6, 12]
 var ammo_pickups: Array[Node3D] = []
+var loot_items: Array[Node3D] = []
+var loot_spawned := false
+var helmet_durability := 0
+var backpack_level := 0
+var reserve_ammo_capacity := 180
+var loot_button: Button
 var eliminations := 0
 var headshot_count := 0
 var enemies: Array[Node3D] = []
@@ -286,9 +292,9 @@ func _collect_airdrop() -> void:
 	if player.global_position.distance_to(airdrop_crate.global_position) > 3.5:
 		message_label.text = "MOVE CLOSER TO THE AIR DROP"
 		return
-	reserve_ammo += 60
-	grenades += 1
-	medkits += 1
+	reserve_ammo = mini(reserve_ammo_capacity, reserve_ammo + 60)
+	grenades = mini(5, grenades + 1)
+	medkits = mini(5, medkits + 1)
 	airdrop_collected = true
 	airdrop_crate.queue_free()
 	message_label.text = "SUPPLY COLLECTED: +60 AMMO, +1 GRENADE, +1 MEDKIT"
@@ -442,7 +448,8 @@ func _finish_landing() -> void:
 		parachute_visual.visible = false
 	if is_instance_valid(teammate):
 		teammate.visible = true
-	message_label.text = "LANDED SAFELY! MATCH STARTED"
+	message_label.text = "LANDED SAFELY! LOOT IS SCATTERED NEARBY"
+	_spawn_ground_loot()
 	_update_hud()
 
 func _build_teammate() -> void:
@@ -833,6 +840,20 @@ func _build_hud() -> void:
 	layer.add_child(airdrop_button)
 	airdrop_button.pressed.connect(_collect_airdrop)
 
+	loot_button = Button.new()
+	loot_button.text = "PICK LOOT"
+	loot_button.custom_minimum_size = Vector2(125, 52)
+	loot_button.anchor_left = 0.0
+	loot_button.anchor_top = 1.0
+	loot_button.anchor_right = 0.0
+	loot_button.anchor_bottom = 1.0
+	loot_button.offset_left = 18
+	loot_button.offset_top = -440
+	loot_button.offset_right = 150
+	loot_button.offset_bottom = -385
+	layer.add_child(loot_button)
+	loot_button.pressed.connect(_pickup_ground_loot)
+
 	var reload_button := Button.new()
 	reload_button.text = "RELOAD"
 	reload_button.custom_minimum_size = Vector2(100, 55)
@@ -1005,6 +1026,10 @@ func _update_enemy_ai(delta: float) -> void:
 			enemy.look_at(Vector3(player.global_position.x, enemy.global_position.y, player.global_position.z))
 		elif enemy_attack_timer <= 0.0:
 			var incoming_damage := ENEMY_DAMAGE
+			if helmet_durability > 0:
+				var helmet_absorb := mini(helmet_durability, int(ceil(float(incoming_damage) * 0.2)))
+				helmet_durability -= helmet_absorb
+				incoming_damage -= helmet_absorb
 			if armor > 0:
 				var absorbed := mini(armor, int(ceil(float(incoming_damage) * 0.5)))
 				armor -= absorbed
@@ -1172,10 +1197,118 @@ func _pickup_ammo() -> void:
 	if nearest == null:
 		message_label.text = "MOVE CLOSER TO AN AMMO CRATE"
 		return
-	reserve_ammo += 30
+	reserve_ammo = mini(reserve_ammo_capacity, reserve_ammo + 30)
 	ammo_pickups.erase(nearest)
 	nearest.queue_free()
 	message_label.text = "AMMO PICKED UP: +30 RESERVE"
+	_update_hud()
+
+
+func _spawn_ground_loot() -> void:
+	if loot_spawned or training_mode:
+		return
+	loot_spawned = true
+	var loot_kinds := ["WEAPON", "MEDKIT", "GRENADE", "ARMOR", "HELMET", "BACKPACK", "AMMO", "WEAPON", "MEDKIT", "ARMOR"]
+	for i in range(loot_kinds.size()):
+		var kind: String = loot_kinds[i]
+		var loot := Node3D.new()
+		loot.name = "GroundLoot_%02d" % (i + 1)
+		var angle := randf_range(0.0, TAU)
+		var distance := randf_range(4.0, 20.0)
+		loot.position = player.global_position + Vector3(cos(angle) * distance, 0.55, sin(angle) * distance)
+		loot.set_meta("kind", kind)
+		loot.set_meta("value", randi_range(0, weapon_catalog.size() - 1) if kind == "WEAPON" else 0)
+		var mesh_instance := MeshInstance3D.new()
+		var material := StandardMaterial3D.new()
+		var loot_mesh: Mesh
+		match kind:
+			"WEAPON":
+				var weapon_box := BoxMesh.new()
+				weapon_box.size = Vector3(0.9, 0.22, 0.35)
+				loot_mesh = weapon_box
+				material.albedo_color = Color(0.85, 0.78, 0.18)
+			"MEDKIT":
+				var med_box := BoxMesh.new()
+				med_box.size = Vector3(0.65, 0.5, 0.65)
+				loot_mesh = med_box
+				material.albedo_color = Color(0.9, 0.12, 0.12)
+			"GRENADE":
+				var grenade_mesh := SphereMesh.new()
+				grenade_mesh.radius = 0.28
+				grenade_mesh.height = 0.56
+				loot_mesh = grenade_mesh
+				material.albedo_color = Color(0.18, 0.42, 0.18)
+			"ARMOR":
+				var armor_box := BoxMesh.new()
+				armor_box.size = Vector3(0.65, 0.7, 0.28)
+				loot_mesh = armor_box
+				material.albedo_color = Color(0.12, 0.42, 0.9)
+			"HELMET":
+				var helmet_mesh := SphereMesh.new()
+				helmet_mesh.radius = 0.36
+				helmet_mesh.height = 0.42
+				loot_mesh = helmet_mesh
+				material.albedo_color = Color(0.72, 0.74, 0.78)
+			"BACKPACK":
+				var pack_box := BoxMesh.new()
+				pack_box.size = Vector3(0.55, 0.7, 0.35)
+				loot_mesh = pack_box
+				material.albedo_color = Color(0.65, 0.28, 0.12)
+			"AMMO":
+				var ammo_box := BoxMesh.new()
+				ammo_box.size = Vector3(0.7, 0.35, 0.45)
+				loot_mesh = ammo_box
+				material.albedo_color = Color(0.95, 0.68, 0.12)
+		mesh_instance.mesh = loot_mesh
+		material.emission_enabled = true
+		material.emission = material.albedo_color * 0.18
+		mesh_instance.material_override = material
+		loot.add_child(mesh_instance)
+		add_child(loot)
+		loot_items.append(loot)
+
+func _pickup_ground_loot() -> void:
+	if not game_started or game_over or landing_in_progress:
+		return
+	var nearest: Node3D = null
+	var nearest_distance := 3.2
+	for loot in loot_items:
+		if is_instance_valid(loot):
+			var distance := player.global_position.distance_to(loot.global_position)
+			if distance <= nearest_distance:
+				nearest_distance = distance
+				nearest = loot
+	if nearest == null:
+		message_label.text = "MOVE CLOSER TO LOOT"
+		return
+	var kind := str(nearest.get_meta("kind", ""))
+	match kind:
+		"WEAPON":
+			weapon_magazines[active_weapon_index] = ammo
+			active_weapon_index = int(nearest.get_meta("value", 0))
+			ammo = weapon_magazines[active_weapon_index]
+			message_label.text = "WEAPON LOOTED: %s" % str(weapon_catalog[active_weapon_index].get("name", "WEAPON"))
+		"MEDKIT":
+			medkits = mini(5, medkits + 1)
+			message_label.text = "MEDKIT LOOTED"
+		"GRENADE":
+			grenades = mini(5, grenades + 1)
+			message_label.text = "GRENADE LOOTED"
+		"ARMOR":
+			armor = mini(100, armor + 25)
+			message_label.text = "ARMOR VEST: +25 ARMOR"
+		"HELMET":
+			helmet_durability = mini(100, helmet_durability + 50)
+			message_label.text = "HELMET EQUIPPED: 50 DURABILITY"
+		"BACKPACK":
+			backpack_level = mini(3, backpack_level + 1)
+			reserve_ammo_capacity = 180 + backpack_level * 60
+			message_label.text = "BACKPACK LEVEL %d: AMMO CAPACITY %d" % [backpack_level, reserve_ammo_capacity]
+		"AMMO":
+			reserve_ammo = mini(reserve_ammo_capacity, reserve_ammo + 30)
+			message_label.text = "AMMO LOOTED: +30 RESERVE"
+	loot_items.erase(nearest)
+	nearest.queue_free()
 	_update_hud()
 
 func _end_game(won: bool) -> void:
@@ -1201,7 +1334,7 @@ func _update_drop_location_button() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nHELMET: %d\\nBACKPACK: %d (AMMO CAP %d)\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, helmet_durability, backpack_level, reserve_ammo_capacity, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
