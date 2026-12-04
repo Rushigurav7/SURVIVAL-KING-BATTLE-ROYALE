@@ -44,6 +44,13 @@ var arena_obstacles: Array[Node3D] = []
 var diamonds := 500
 var training_mode := false
 var emote_button: Button
+var weapon_catalog: Array[Dictionary] = [
+	{"name": "ASSAULT RIFLE", "damage": 35, "magazine": 30, "range": 22.0, "cooldown": 0.28},
+	{"name": "SHOTGUN", "damage": 70, "magazine": 6, "range": 9.0, "cooldown": 0.8},
+	{"name": "PISTOL", "damage": 25, "magazine": 12, "range": 15.0, "cooldown": 0.4}
+]
+var active_weapon_index := 0
+var weapon_button: Button
 
 func _ready() -> void:
 	_load_wallet()
@@ -148,6 +155,7 @@ func _build_enemies() -> void:
 		mat.albedo_color = Color(0.85, 0.16, 0.1)
 		visual.material_override = mat
 		enemy.add_child(visual)
+		enemy.set_meta("hp", 100)
 		add_child(enemy)
 		enemies.append(enemy)
 
@@ -186,6 +194,20 @@ func _build_hud() -> void:
 	fire_button.offset_bottom = -25
 	layer.add_child(fire_button)
 	fire_button.pressed.connect(_fire)
+
+	weapon_button = Button.new()
+	weapon_button.text = "WEAPON"
+	weapon_button.custom_minimum_size = Vector2(110, 52)
+	weapon_button.anchor_left = 1.0
+	weapon_button.anchor_top = 1.0
+	weapon_button.anchor_right = 1.0
+	weapon_button.anchor_bottom = 1.0
+	weapon_button.offset_left = -390
+	weapon_button.offset_top = -245
+	weapon_button.offset_right = -275
+	weapon_button.offset_bottom = -190
+	layer.add_child(weapon_button)
+	weapon_button.pressed.connect(_switch_weapon)
 
 	var medkit_button := Button.new()
 	medkit_button.text = "MEDKIT"
@@ -375,15 +397,16 @@ func _update_enemy_ai(delta: float) -> void:
 				return
 
 func _fire() -> void:
-	if game_over or reloading or fire_timer > 0.0:
+	if game_over or not game_started or reloading or fire_timer > 0.0:
 		return
+	var weapon: Dictionary = weapon_catalog[active_weapon_index]
 	if ammo <= 0:
 		message_label.text = "OUT OF AMMO - RELOAD!"
 		return
 	ammo -= 1
-	fire_timer = FIRE_COOLDOWN
+	fire_timer = float(weapon.get("cooldown", FIRE_COOLDOWN))
 	var closest: Node3D = null
-	var best_distance := FIRE_RANGE
+	var best_distance := float(weapon.get("range", FIRE_RANGE))
 	for enemy in enemies:
 		if is_instance_valid(enemy):
 			var distance := player.global_position.distance_to(enemy.global_position)
@@ -391,19 +414,36 @@ func _fire() -> void:
 				best_distance = distance
 				closest = enemy
 	if closest != null:
-		if training_mode:
-			closest.position = Vector3(randf_range(-18, 18), 0.95, randf_range(-22, -8))
+		var remaining_hp := maxi(0, int(closest.get_meta("hp", 100)) - int(weapon.get("damage", 25)))
+		closest.set_meta("hp", remaining_hp)
+		if remaining_hp <= 0:
+			if training_mode:
+				closest.set_meta("hp", 100)
+				closest.position = Vector3(randf_range(-18, 18), 0.95, randf_range(-22, -8))
+			else:
+				enemies.erase(closest)
+				closest.queue_free()
+			eliminations += 1
+			diamonds += 10
+			_save_wallet()
+			message_label.text = "%s: TARGET ELIMINATED! +10 DIAMONDS" % str(weapon.get("name", "WEAPON"))
 		else:
-			enemies.erase(closest)
-			closest.queue_free()
-		eliminations += 1
-		diamonds += 10
-		_save_wallet()
-		message_label.text = "ENEMY ELIMINATED! +10 DIAMONDS"
+			message_label.text = "%s HIT! ENEMY HP: %d" % [str(weapon.get("name", "WEAPON")), remaining_hp]
 	else:
 		message_label.text = "NO ENEMY IN RANGE"
 	if enemies.is_empty() and not training_mode:
 		_end_game(true)
+	_update_hud()
+
+func _switch_weapon() -> void:
+	if weapon_catalog.is_empty():
+		return
+	active_weapon_index = (active_weapon_index + 1) % weapon_catalog.size()
+	var weapon: Dictionary = weapon_catalog[active_weapon_index]
+	ammo = int(weapon.get("magazine", STARTING_AMMO))
+	if weapon_button:
+		weapon_button.text = str(weapon.get("name", "WEAPON"))
+	message_label.text = "EQUIPPED: %s" % str(weapon.get("name", "WEAPON"))
 	_update_hud()
 
 func _use_medkit() -> void:
@@ -442,7 +482,7 @@ func _reload() -> void:
 	message_label.text = "RELOADING..."
 	await get_tree().create_timer(1.2).timeout
 	if not game_over:
-		ammo = MAX_AMMO
+		ammo = int(weapon_catalog[active_weapon_index].get("magazine", MAX_AMMO))
 		reloading = false
 		message_label.text = "READY!"
 		_update_hud()
@@ -459,7 +499,7 @@ func _restart_game() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\nHP: %d   ARMOR: %d\nAMMO: %d/%d   MEDKIT: %d\nGRENADES: %d   ELIMS: %d\nENEMIES: %d   DIAMONDS: %d" % [health, armor, ammo, MAX_AMMO, medkits, grenades, eliminations, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nENEMIES: %d   DIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), health, armor, ammo, medkits, grenades, eliminations, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
