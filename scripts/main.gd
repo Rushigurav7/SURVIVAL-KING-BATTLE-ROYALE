@@ -54,6 +54,20 @@ var ping_marker: MeshInstance3D
 var ping_timer := 0.0
 var kill_feed: Label
 var movement_button_layer: CanvasLayer
+var match_elapsed := 0.0
+var match_clock_label: Label
+var minimap_label: Label
+var combat_feedback_label: Label
+var pause_button: Button
+var match_paused := false
+var kill_streak := 0
+var last_kill_time := -99.0
+var multi_kill_count := 0
+var shots_fired := 0
+var shots_hit := 0
+var damage_dealt_total := 0
+var hit_feedback_timer := 0.0
+var zone_warning_label: Label
 var hud_label: Label
 var message_label: Label
 var fire_timer := 0.0
@@ -718,6 +732,44 @@ func _build_hud() -> void:
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layer.add_child(message_label)
 
+
+	match_clock_label = Label.new()
+	match_clock_label.position = Vector2(18, 155)
+	match_clock_label.add_theme_font_size_override("font_size", 22)
+	layer.add_child(match_clock_label)
+	minimap_label = Label.new()
+	minimap_label.position = Vector2(0.72 * get_viewport().get_visible_rect().size.x, 105)
+	minimap_label.custom_minimum_size = Vector2(190, 130)
+	minimap_label.add_theme_font_size_override("font_size", 18)
+	minimap_label.text = "MINIMAP\n+----------------+\n|  ENEMIES       |\n|      P         |\n|                |\n+----------------+"
+	layer.add_child(minimap_label)
+	combat_feedback_label = Label.new()
+	combat_feedback_label.anchor_left = 0.5
+	combat_feedback_label.anchor_right = 0.5
+	combat_feedback_label.anchor_top = 0.42
+	combat_feedback_label.anchor_bottom = 0.42
+	combat_feedback_label.offset_left = -150
+	combat_feedback_label.offset_right = 150
+	combat_feedback_label.add_theme_font_size_override("font_size", 30)
+	combat_feedback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layer.add_child(combat_feedback_label)
+	zone_warning_label = Label.new()
+	zone_warning_label.anchor_left = 0.5
+	zone_warning_label.anchor_right = 0.5
+	zone_warning_label.anchor_top = 0.12
+	zone_warning_label.anchor_bottom = 0.12
+	zone_warning_label.offset_left = -180
+	zone_warning_label.offset_right = 180
+	zone_warning_label.add_theme_font_size_override("font_size", 24)
+	zone_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layer.add_child(zone_warning_label)
+	pause_button = Button.new()
+	pause_button.text = "PAUSE"
+	pause_button.position = Vector2(18, 215)
+	pause_button.custom_minimum_size = Vector2(110, 48)
+	layer.add_child(pause_button)
+	pause_button.pressed.connect(_toggle_pause)
+
 	var fire_button := Button.new()
 	fire_button.text = "FIRE"
 	fire_button.custom_minimum_size = Vector2(110, 70)
@@ -1038,6 +1090,16 @@ func _physics_process(delta: float) -> void:
 	if player == null or game_over or not game_started:
 		return
 	fire_timer = maxf(0.0, fire_timer - delta)
+	match_elapsed += delta
+	hit_feedback_timer = maxf(0.0, hit_feedback_timer - delta)
+	if hit_feedback_timer <= 0.0 and combat_feedback_label:
+		combat_feedback_label.text = ""
+	if match_clock_label:
+		match_clock_label.text = "MATCH TIME: %02d:%02d" % [int(match_elapsed) / 60, int(match_elapsed) % 60]
+	if minimap_label and is_instance_valid(player):
+		minimap_label.text = "MINIMAP\n+----------------+\n| ENEMIES: %d    |\n| X: %d           |\n| Z: %d           |\n+----------------+" % [enemies.size(), int(player.global_position.x), int(player.global_position.z)]
+	if zone_warning_label:
+		zone_warning_label.text = "WARNING: OUTSIDE SAFE ZONE!" if player.global_position.length() > safe_zone_radius else "SAFE ZONE"
 	vehicle_collision_timer = maxf(0.0, vehicle_collision_timer - delta)
 	_update_safe_zone(delta)
 	if plane_drop_pending:
@@ -1150,6 +1212,14 @@ func _update_enemy_ai(delta: float) -> void:
 				return
 
 
+func _toggle_pause() -> void:
+	if not game_started or game_over:
+		return
+	match_paused = not match_paused
+	game_started = not match_paused
+	pause_button.text = "RESUME" if match_paused else "PAUSE"
+	message_label.text = "MATCH PAUSED" if match_paused else "MATCH RESUMED"
+
 func _jump_player() -> void:
 	if not game_started or game_over or landing_in_progress or not player.is_on_floor():
 		return
@@ -1231,6 +1301,7 @@ func _fire() -> void:
 		message_label.text = "OUT OF AMMO - RELOAD!"
 		return
 	ammo -= 1
+	shots_fired += 1
 	weapon_magazines[active_weapon_index] = ammo
 	fire_timer = float(weapon.get("cooldown", FIRE_COOLDOWN))
 	var closest: Node3D = null
@@ -1242,13 +1313,18 @@ func _fire() -> void:
 				best_distance = distance
 				closest = enemy
 	if closest != null:
+		shots_hit += 1
 		var is_headshot := randf() < 0.20
 		var base_damage := int(weapon.get("damage", 25))
 		var applied_damage := base_damage * 2 if is_headshot else base_damage
 		if damage_boost_timer > 0.0:
 			applied_damage = int(ceil(float(applied_damage) * 1.5))
 		applied_damage = int(ceil(float(applied_damage) * (1.0 + float(weapon_damage_level) * 0.1)))
+		damage_dealt_total += applied_damage
 		var remaining_hp := maxi(0, int(closest.get_meta("hp", 100)) - applied_damage)
+		if combat_feedback_label:
+			combat_feedback_label.text = "✦ HIT! -%d HP" % applied_damage
+			hit_feedback_timer = 0.8
 		closest.set_meta("hp", remaining_hp)
 		if is_headshot:
 			headshot_count += 1
@@ -1260,8 +1336,17 @@ func _fire() -> void:
 				enemies.erase(closest)
 				closest.queue_free()
 			eliminations += 1
+			if match_elapsed - last_kill_time <= 5.0:
+				kill_streak += 1
+				multi_kill_count += 1
+			else:
+				kill_streak = 1
+				multi_kill_count = 1
+			last_kill_time = match_elapsed
 			diamonds += 10
 			_save_wallet()
+			if kill_feed:
+				kill_feed.text = "KILL STREAK x%d | %s" % [kill_streak, "MULTI-KILL!" if multi_kill_count >= 2 else "ELIMINATION"]
 			message_label.text = "%s! TARGET ELIMINATED +10 DIAMONDS" % ("HEADSHOT" if is_headshot else "BODY SHOT")
 			if kill_feed:
 				kill_feed.text = "ELIMINATED TARGET +10 DIAMONDS"
@@ -1602,7 +1687,7 @@ func _update_drop_location_button() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nCOMPASS: %s\\nSTAMINA: %.0f%%\\nMOVE: %s\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nHELMET: %d\\nBACKPACK: %d (AMMO CAP %d)\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nBOOSTS: S%.0f D%.0f SH%.0f\\nSMOKE: %d ARMOR KITS: %d\\nUPGRADES: W%d MAG%d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % ["N" if absf(player.rotation.y) < 0.785 else ("E" if player.rotation.y > 0.785 and player.rotation.y < 2.356 else ("S" if absf(player.rotation.y) >= 2.356 else "W")), stamina, "SLIDING" if sliding_timer > 0.0 else ("CROUCH" if crouching else ("SPRINT" if sprinting and stamina > 0.0 else "NORMAL")), safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, helmet_durability, backpack_level, reserve_ammo_capacity, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, speed_boost_timer, damage_boost_timer, shield_boost_timer, smoke_grenades, armor_repair_kits, weapon_damage_level, extended_mag_level, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nKILLS: %d  STREAK: %d\\nACCURACY: %.0f%%  DAMAGE: %d\\nCOMPASS: %s %s\\nSTAMINA: %.0f%%\\nMOVE: %s\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nHELMET: %d\\nBACKPACK: %d (AMMO CAP %d)\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nBOOSTS: S%.0f D%.0f SH%.0f\\nSMOKE: %d ARMOR KITS: %d\\nUPGRADES: W%d MAG%d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [eliminations, kill_streak, (float(shots_hit) / float(maxi(1, shots_fired))) * 100.0, damage_dealt_total, "N" if absf(player.rotation.y) < 0.785 else ("E" if player.rotation.y > 0.785 and player.rotation.y < 2.356 else ("S" if absf(player.rotation.y) >= 2.356 else "W")), stamina, "SLIDING" if sliding_timer > 0.0 else ("CROUCH" if crouching else ("SPRINT" if sprinting and stamina > 0.0 else "NORMAL")), safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, helmet_durability, backpack_level, reserve_ammo_capacity, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, speed_boost_timer, damage_boost_timer, shield_boost_timer, smoke_grenades, armor_repair_kits, weapon_damage_level, extended_mag_level, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
