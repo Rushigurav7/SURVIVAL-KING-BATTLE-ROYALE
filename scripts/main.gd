@@ -68,6 +68,18 @@ var shots_hit := 0
 var damage_dealt_total := 0
 var hit_feedback_timer := 0.0
 var zone_warning_label: Label
+var player_xp := 0
+var player_level := 1
+var xp_to_next_level := 100
+var match_reward_claimed := false
+var headshot_bonus_diamonds := 0
+var low_health_warning_label: Label
+var ammo_warning_label: Label
+var reload_status_label: Label
+var damage_popup_label: Label
+var achievement_label: Label
+var achievement_unlocked := false
+var total_survival_seconds := 0.0
 var hud_label: Label
 var message_label: Label
 var fire_timer := 0.0
@@ -770,6 +782,40 @@ func _build_hud() -> void:
 	layer.add_child(pause_button)
 	pause_button.pressed.connect(_toggle_pause)
 
+
+	low_health_warning_label = Label.new()
+	low_health_warning_label.position = Vector2(18, 250)
+	low_health_warning_label.add_theme_font_size_override("font_size", 22)
+	layer.add_child(low_health_warning_label)
+	ammo_warning_label = Label.new()
+	ammo_warning_label.position = Vector2(18, 280)
+	ammo_warning_label.add_theme_font_size_override("font_size", 20)
+	layer.add_child(ammo_warning_label)
+	reload_status_label = Label.new()
+	reload_status_label.position = Vector2(18, 310)
+	reload_status_label.add_theme_font_size_override("font_size", 20)
+	layer.add_child(reload_status_label)
+	damage_popup_label = Label.new()
+	damage_popup_label.anchor_left = 0.5
+	damage_popup_label.anchor_right = 0.5
+	damage_popup_label.anchor_top = 0.34
+	damage_popup_label.anchor_bottom = 0.34
+	damage_popup_label.offset_left = -100
+	damage_popup_label.offset_right = 100
+	damage_popup_label.add_theme_font_size_override("font_size", 28)
+	damage_popup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layer.add_child(damage_popup_label)
+	achievement_label = Label.new()
+	achievement_label.anchor_left = 0.5
+	achievement_label.anchor_right = 0.5
+	achievement_label.anchor_top = 0.2
+	achievement_label.anchor_bottom = 0.2
+	achievement_label.offset_left = -200
+	achievement_label.offset_right = 200
+	achievement_label.add_theme_font_size_override("font_size", 25)
+	achievement_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layer.add_child(achievement_label)
+
 	var fire_button := Button.new()
 	fire_button.text = "FIRE"
 	fire_button.custom_minimum_size = Vector2(110, 70)
@@ -1091,6 +1137,13 @@ func _physics_process(delta: float) -> void:
 		return
 	fire_timer = maxf(0.0, fire_timer - delta)
 	match_elapsed += delta
+	total_survival_seconds += delta
+	if low_health_warning_label:
+		low_health_warning_label.text = "LOW HEALTH! USE MEDKIT" if health <= 30 else ""
+	if ammo_warning_label:
+		ammo_warning_label.text = "LOW AMMO! RELOAD" if ammo <= 5 else ""
+	if reload_status_label:
+		reload_status_label.text = "RELOADING..." if reloading else "READY"
 	hit_feedback_timer = maxf(0.0, hit_feedback_timer - delta)
 	if hit_feedback_timer <= 0.0 and combat_feedback_label:
 		combat_feedback_label.text = ""
@@ -1324,6 +1377,9 @@ func _fire() -> void:
 		var remaining_hp := maxi(0, int(closest.get_meta("hp", 100)) - applied_damage)
 		if combat_feedback_label:
 			combat_feedback_label.text = "✦ HIT! -%d HP" % applied_damage
+			if damage_popup_label:
+				damage_popup_label.text = "-%d" % applied_damage
+				get_tree().create_timer(0.8).timeout.connect(func(): if is_instance_valid(damage_popup_label): damage_popup_label.text = "")
 			hit_feedback_timer = 0.8
 		closest.set_meta("hp", remaining_hp)
 		if is_headshot:
@@ -1343,8 +1399,26 @@ func _fire() -> void:
 				kill_streak = 1
 				multi_kill_count = 1
 			last_kill_time = match_elapsed
-			diamonds += 10
+			var kill_reward := 10
+			if kill_streak >= 3:
+				kill_reward += 5
+			if is_headshot:
+				kill_reward += 5
+				headshot_bonus_diamonds += 5
+			diamonds += kill_reward
+			player_xp += 25
+			if player_xp >= xp_to_next_level:
+				player_xp -= xp_to_next_level
+				player_level += 1
+				xp_to_next_level += 50
+				if achievement_label:
+					achievement_label.text = "LEVEL UP! LEVEL %d" % player_level
+					get_tree().create_timer(2.0).timeout.connect(func(): if is_instance_valid(achievement_label): achievement_label.text = "")
 			_save_wallet()
+			if eliminations >= 5 and not achievement_unlocked:
+				achievement_unlocked = true
+				if achievement_label:
+					achievement_label.text = "ACHIEVEMENT UNLOCKED: 5 ELIMINATIONS!"
 			if kill_feed:
 				kill_feed.text = "KILL STREAK x%d | %s" % [kill_streak, "MULTI-KILL!" if multi_kill_count >= 2 else "ELIMINATION"]
 			message_label.text = "%s! TARGET ELIMINATED +10 DIAMONDS" % ("HEADSHOT" if is_headshot else "BODY SHOT")
@@ -1667,6 +1741,13 @@ func _repair_armor() -> void:
 func _end_game(won: bool) -> void:
 	game_over = true
 	message_label.text = "YOU WIN!" if won else "GAME OVER"
+	if won and not match_reward_claimed:
+		match_reward_claimed = true
+		var survival_bonus := int(total_survival_seconds / 30.0) * 2
+		diamonds += 50 + survival_bonus
+		player_xp += 50
+		_save_wallet()
+		message_label.text = "VICTORY! +%d DIAMONDS" % (50 + survival_bonus)
 	var restart_button := get_meta("restart_button") as Button
 	restart_button.visible = true
 	_update_hud()
@@ -1687,7 +1768,7 @@ func _update_drop_location_button() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nKILLS: %d  STREAK: %d\\nACCURACY: %.0f%%  DAMAGE: %d\\nCOMPASS: %s\\nSTAMINA: %.0f%%\\nMOVE: %s\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nHELMET: %d\\nBACKPACK: %d (AMMO CAP %d)\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nBOOSTS: S%.0f D%.0f SH%.0f\\nSMOKE: %d ARMOR KITS: %d\\nUPGRADES: W%d MAG%d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [eliminations, kill_streak, (float(shots_hit) / float(maxi(1, shots_fired))) * 100.0, damage_dealt_total, "N" if absf(player.rotation.y) < 0.785 else ("E" if player.rotation.y > 0.785 and player.rotation.y < 2.356 else ("S" if absf(player.rotation.y) >= 2.356 else "W")), stamina, "SLIDING" if sliding_timer > 0.0 else ("CROUCH" if crouching else ("SPRINT" if sprinting and stamina > 0.0 else "NORMAL")), safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, helmet_durability, backpack_level, reserve_ammo_capacity, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, speed_boost_timer, damage_boost_timer, shield_boost_timer, smoke_grenades, armor_repair_kits, weapon_damage_level, extended_mag_level, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nLEVEL: %d  XP: %d/%d\\nKILLS: %d  STREAK: %d\\nACCURACY: %.0f%%  DAMAGE: %d\\nCOMPASS: %s\\nSTAMINA: %.0f%%\\nMOVE: %s\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nHELMET: %d\\nBACKPACK: %d (AMMO CAP %d)\\nSTATUS: %s\\nLANDING: %s\\nDROP: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nBOOSTS: S%.0f D%.0f SH%.0f\\nSMOKE: %d ARMOR KITS: %d\\nUPGRADES: W%d MAG%d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [player_level, player_xp, xp_to_next_level, eliminations, kill_streak, (float(shots_hit) / float(maxi(1, shots_fired))) * 100.0, damage_dealt_total, "N" if absf(player.rotation.y) < 0.785 else ("E" if player.rotation.y > 0.785 and player.rotation.y < 2.356 else ("S" if absf(player.rotation.y) >= 2.356 else "W")), stamina, "SLIDING" if sliding_timer > 0.0 else ("CROUCH" if crouching else ("SPRINT" if sprinting and stamina > 0.0 else "NORMAL")), safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, helmet_durability, backpack_level, reserve_ammo_capacity, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", "PLANE" if plane_drop_pending else ("AIRBORNE" if landing_in_progress else "COMPLETE"), str(drop_locations[drop_location_index]["name"]), str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, speed_boost_timer, damage_boost_timer, shield_boost_timer, smoke_grenades, armor_repair_kits, weapon_damage_level, extended_mag_level, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
