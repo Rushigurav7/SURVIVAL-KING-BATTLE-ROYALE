@@ -507,7 +507,6 @@ func _open_lobby_section(section: String) -> void:
 			dialog.dialog_text = "SETTINGS\nGame settings menu placeholder. Audio and graphics controls are not connected yet."
 	add_child(dialog)
 	dialog.confirmed.connect(dialog.queue_free)
-	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()
 
 func _select_map(battle_map: Dictionary) -> void:
