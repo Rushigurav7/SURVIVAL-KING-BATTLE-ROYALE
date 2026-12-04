@@ -39,7 +39,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/godot" "$HOME/.local/share/godot/export_templates/4.3.stable"
+          TEMPLATE_INSTALL="$HOME/.local/share/godot/export_templates/4.3.stable"
+          mkdir -p "$HOME/godot" "$TEMPLATE_INSTALL"
           wget -q "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip" -O "$HOME/godot/godot.zip"
           unzip -q "$HOME/godot/godot.zip" -d "$HOME/godot"
           chmod +x "$HOME/godot/Godot_v4.3-stable_linux.x86_64"
@@ -50,10 +51,12 @@ jobs:
           test -n "$TEMPLATE_DIR"
           test -s "$TEMPLATE_DIR/android_debug.apk"
           test -s "$TEMPLATE_DIR/android_release.apk"
-          cp "$TEMPLATE_DIR/android_debug.apk" "$HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk"
-          cp "$TEMPLATE_DIR/android_release.apk" "$HOME/.local/share/godot/export_templates/4.3.stable/android_release.apk"
-          printf '4.3.stable.official\n' > "$HOME/.local/share/godot/export_templates/4.3.stable/version.txt"
-          ls -lh "$HOME/.local/share/godot/export_templates/4.3.stable/"
+          test -s "$TEMPLATE_DIR/android_source.zip"
+          cp "$TEMPLATE_DIR/android_debug.apk" "$TEMPLATE_INSTALL/android_debug.apk"
+          cp "$TEMPLATE_DIR/android_release.apk" "$TEMPLATE_INSTALL/android_release.apk"
+          cp "$TEMPLATE_DIR/android_source.zip" "$TEMPLATE_INSTALL/android_source.zip"
+          printf '4.3.stable.official\n' > "$TEMPLATE_INSTALL/version.txt"
+          ls -lh "$TEMPLATE_INSTALL/"
 
       - name: Create debug signing key
         shell: bash
