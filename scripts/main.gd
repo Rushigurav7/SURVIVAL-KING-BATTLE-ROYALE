@@ -30,6 +30,9 @@ var character_catalog: Array = []
 var selected_character: Dictionary = {}
 var character_status_label: Label
 var character_selector: PanelContainer
+var ability_button: Button
+var ability_active_timer := 0.0
+var ability_cooldown_timer := 0.0
 
 func _ready() -> void:
 	_build_world()
@@ -192,6 +195,21 @@ func _build_hud() -> void:
 	_bind_move_button(left, Vector2(-1, 0))
 	_bind_move_button(right, Vector2(1, 0))
 
+	ability_button = Button.new()
+	ability_button.text = "ABILITY"
+	ability_button.custom_minimum_size = Vector2(120, 58)
+	ability_button.anchor_left = 1.0
+	ability_button.anchor_top = 1.0
+	ability_button.anchor_right = 1.0
+	ability_button.anchor_bottom = 1.0
+	ability_button.offset_left = -270
+	ability_button.offset_top = -190
+	ability_button.offset_right = -145
+	ability_button.offset_bottom = -130
+	layer.add_child(ability_button)
+	ability_button.pressed.connect(_activate_ability)
+
+
 	var character_button := Button.new()
 	character_button.text = "CHARACTER"
 	character_button.custom_minimum_size = Vector2(125, 52)
@@ -242,6 +260,11 @@ func _physics_process(delta: float) -> void:
 	if player == null or game_over or not game_started:
 		return
 	fire_timer = maxf(0.0, fire_timer - delta)
+	ability_active_timer = maxf(0.0, ability_active_timer - delta)
+	ability_cooldown_timer = maxf(0.0, ability_cooldown_timer - delta)
+	if ability_button:
+		ability_button.disabled = ability_cooldown_timer > 0.0
+		ability_button.text = "ABILITY %.0f" % ability_cooldown_timer if ability_cooldown_timer > 0.0 else "ABILITY"
 	var input_dir := Vector2(
 		Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left"),
 		Input.get_action_strength("ui_down") - Input.get_action_strength("ui_up")
@@ -250,8 +273,9 @@ func _physics_process(delta: float) -> void:
 		input_dir = move_vector
 	input_dir = input_dir.normalized()
 	var direction := Vector3(input_dir.x, 0, input_dir.y)
-	player.velocity.x = direction.x * MOVE_SPEED
-	player.velocity.z = direction.z * MOVE_SPEED
+	var speed_multiplier := 1.8 if str(selected_character.get("ability_type", "")) == "speed_burst" and ability_active_timer > 0.0 else 1.0
+	player.velocity.x = direction.x * MOVE_SPEED * speed_multiplier
+	player.velocity.z = direction.z * MOVE_SPEED * speed_multiplier
 	if not player.is_on_floor():
 		player.velocity.y -= 20.0 * delta
 	else:
@@ -280,7 +304,10 @@ func _update_enemy_ai(delta: float) -> void:
 			enemy.global_position += to_player.normalized() * ENEMY_SPEED * delta
 			enemy.look_at(Vector3(player.global_position.x, enemy.global_position.y, player.global_position.z))
 		elif enemy_attack_timer <= 0.0:
-			health = maxi(0, health - ENEMY_DAMAGE)
+			var incoming_damage := ENEMY_DAMAGE
+			if str(selected_character.get("ability_type", "")) == "samurai_guard" and ability_active_timer > 0.0:
+				incoming_damage = maxi(1, int(ceil(float(ENEMY_DAMAGE) * 0.5)))
+			health = maxi(0, health - incoming_damage)
 			enemy_attack_timer = ENEMY_ATTACK_DELAY
 			if health <= 0:
 				_end_game(false)
@@ -470,6 +497,27 @@ func _apply_character_look() -> void:
 	shoulder_mesh.size = Vector3(0.24, 0.16, 0.34)
 	_add_character_part(visual, "ShoulderGear", shoulder_mesh, Vector3(0, 0.33, 0), trim_color)
 
+	var ability_type := str(selected_character.get("ability_type", ""))
+	if ability_type == "dj_heal":
+		var ear_piece := BoxMesh.new()
+		ear_piece.size = Vector3(0.12, 0.22, 0.18)
+		_add_character_part(visual, "DJLeftHeadphone", ear_piece, Vector3(-0.22, 0.68, 0), Color(0.05, 0.95, 0.9))
+		_add_character_part(visual, "DJRightHeadphone", ear_piece, Vector3(0.22, 0.68, 0), Color(0.05, 0.95, 0.9))
+		var chest_light := BoxMesh.new()
+		chest_light.size = Vector3(0.38, 0.12, 0.08)
+		_add_character_part(visual, "DJNeonChest", chest_light, Vector3(0, 0.1, -0.31), Color(0.95, 0.1, 0.75))
+	elif ability_type == "speed_burst":
+		var stripe := BoxMesh.new()
+		stripe.size = Vector3(0.1, 0.68, 0.08)
+		_add_character_part(visual, "RunnerSuitStripe", stripe, Vector3(0.18, 0.02, -0.34), Color(0.95, 0.9, 0.12))
+	elif ability_type == "samurai_guard":
+		var crest := BoxMesh.new()
+		crest.size = Vector3(0.12, 0.38, 0.12)
+		_add_character_part(visual, "SamuraiHelmetCrest", crest, Vector3(0, 0.96, 0.02), Color(0.85, 0.12, 0.08))
+		var blade := BoxMesh.new()
+		blade.size = Vector3(0.08, 0.95, 0.12)
+		_add_character_part(visual, "PracticeKatana", blade, Vector3(0.58, -0.12, 0.05), Color(0.72, 0.82, 0.9))
+
 func _add_character_part(parent: Node3D, part_name: String, mesh: Mesh, part_position: Vector3, color: Color) -> void:
 	var part := MeshInstance3D.new()
 	part.name = part_name
@@ -491,3 +539,26 @@ func _start_match() -> void:
 		character_selector.visible = false
 	game_started = true
 	message_label.text = "FIGHT!"
+
+
+func _activate_ability() -> void:
+	if not game_started or game_over:
+		return
+	if ability_cooldown_timer > 0.0:
+		return
+	var ability_type := str(selected_character.get("ability_type", ""))
+	match ability_type:
+		"dj_heal":
+			health = mini(PLAYER_HP, health + 30)
+			message_label.text = "PULSE HEAL: +30 HP"
+		"speed_burst":
+			ability_active_timer = 5.0
+			message_label.text = "SPEED BURST: 5 SECONDS"
+		"samurai_guard":
+			ability_active_timer = 5.0
+			message_label.text = "SAMURAI GUARD: DAMAGE HALVED"
+		_:
+			message_label.text = "THIS FIGHTER'S ABILITY IS NOT READY YET"
+			return
+	ability_cooldown_timer = 15.0
+	_update_hud()
