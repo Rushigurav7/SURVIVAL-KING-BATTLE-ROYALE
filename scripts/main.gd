@@ -66,6 +66,14 @@ var in_vehicle := false
 var vehicle_health := 100
 var repair_kits := 1
 var vehicle_collision_timer := 0.0
+var safe_zone_visual: MeshInstance3D
+var safe_zone_radius := 42.0
+const SAFE_ZONE_START_RADIUS := 42.0
+const SAFE_ZONE_MIN_RADIUS := 10.0
+const SAFE_ZONE_SHRINK_SECONDS := 180.0
+var safe_zone_elapsed := 0.0
+var safe_zone_damage_timer := 0.0
+var safe_zone_damage := 5
 var repair_button: Button
 var gun_visual: Node3D
 var weapon_skin_index := 0
@@ -78,6 +86,7 @@ var weapon_skins: Array[Dictionary] = [
 
 func _ready() -> void:
 	_load_wallet()
+	_build_safe_zone()
 	_build_world()
 	_spawn_ammo_pickups()
 	_build_player()
@@ -143,6 +152,47 @@ func _build_world() -> void:
 		obstacle.position = Vector3(randf_range(-35, 35), 1.25, randf_range(-35, 35))
 		add_child(obstacle)
 		arena_obstacles.append(obstacle)
+
+func _build_safe_zone() -> void:
+	safe_zone_visual = MeshInstance3D.new()
+	safe_zone_visual.name = "SafeZoneBoundary"
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.18
+	ring.outer_radius = 0.28
+	ring.ring_segments = 12
+	ring.rings = 64
+	safe_zone_visual.mesh = ring
+	safe_zone_visual.position = Vector3(0, 0.12, 0)
+	safe_zone_visual.scale = Vector3(SAFE_ZONE_START_RADIUS, 1.0, SAFE_ZONE_START_RADIUS)
+	var ring_material := StandardMaterial3D.new()
+	ring_material.albedo_color = Color(0.15, 0.85, 1.0, 0.8)
+	ring_material.emission_enabled = true
+	ring_material.emission = Color(0.05, 0.45, 0.8)
+	ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	safe_zone_visual.material_override = ring_material
+	add_child(safe_zone_visual)
+
+func _update_safe_zone(delta: float) -> void:
+	if training_mode:
+		return
+	safe_zone_elapsed = minf(SAFE_ZONE_SHRINK_SECONDS, safe_zone_elapsed + delta)
+	var shrink_progress := safe_zone_elapsed / SAFE_ZONE_SHRINK_SECONDS
+	safe_zone_radius = lerpf(SAFE_ZONE_START_RADIUS, SAFE_ZONE_MIN_RADIUS, shrink_progress)
+	if is_instance_valid(safe_zone_visual):
+		var radius_scale := safe_zone_radius / SAFE_ZONE_START_RADIUS
+		safe_zone_visual.scale = Vector3(radius_scale * SAFE_ZONE_START_RADIUS, 1.0, radius_scale * SAFE_ZONE_START_RADIUS)
+	var player_distance := Vector2(player.global_position.x, player.global_position.z).length()
+	if player_distance > safe_zone_radius:
+		safe_zone_damage_timer += delta
+		if safe_zone_damage_timer >= 1.0:
+			safe_zone_damage_timer = 0.0
+			health = maxi(0, health - safe_zone_damage)
+			message_label.text = "OUTSIDE SAFE ZONE! -%d HP" % safe_zone_damage
+			if health <= 0:
+				_end_game(false)
+	else:
+		safe_zone_damage_timer = 0.0
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
@@ -580,6 +630,7 @@ func _physics_process(delta: float) -> void:
 		return
 	fire_timer = maxf(0.0, fire_timer - delta)
 	vehicle_collision_timer = maxf(0.0, vehicle_collision_timer - delta)
+	_update_safe_zone(delta)
 	ability_active_timer = maxf(0.0, ability_active_timer - delta)
 	ability_cooldown_timer = maxf(0.0, ability_cooldown_timer - delta)
 	if ability_button:
@@ -815,7 +866,7 @@ func _restart_game() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nSAFE ZONE: %.0fm\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [safe_zone_radius, str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
