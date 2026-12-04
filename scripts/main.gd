@@ -1213,7 +1213,7 @@ func _update_enemy_ai(delta: float) -> void:
 
 
 func _toggle_pause() -> void:
-	if not game_started or game_over:
+	if game_over or (not game_started and not match_paused):
 		return
 	match_paused = not match_paused
 	game_started = not match_paused
