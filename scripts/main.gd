@@ -81,6 +81,10 @@ var teammate: Node3D
 var player_downed := false
 var teammate_revives := 1
 var revive_timer := 0.0
+var parachute_visual: Node3D
+var parachute_deployed := false
+var landing_in_progress := false
+const PARACHUTE_DESCENT_SPEED := 4.0
 const REVIVE_SECONDS := 5.0
 var airdrop_button: Button
 const AIRDROP_SPAWN_SECONDS := 60.0
@@ -303,6 +307,54 @@ func _build_player() -> void:
 	_build_gun_visual()
 	_build_vehicle()
 
+func _build_parachute() -> void:
+	if is_instance_valid(parachute_visual):
+		parachute_visual.queue_free()
+	parachute_visual = Node3D.new()
+	parachute_visual.name = "ParachuteCanopy"
+	parachute_visual.position = Vector3(0, 3.1, 0)
+	var canopy := MeshInstance3D.new()
+	var canopy_mesh := SphereMesh.new()
+	canopy_mesh.radius = 1.0
+	canopy_mesh.height = 0.8
+	canopy.mesh = canopy_mesh
+	canopy.scale = Vector3(2.8, 0.55, 2.8)
+	var canopy_material := StandardMaterial3D.new()
+	canopy_material.albedo_color = Color(0.95, 0.22, 0.12)
+	canopy_material.roughness = 0.7
+	canopy.material_override = canopy_material
+	parachute_visual.add_child(canopy)
+	for x in [-1.5, -0.5, 0.5, 1.5]:
+		var line := MeshInstance3D.new()
+		var line_mesh := CylinderMesh.new()
+		line_mesh.top_radius = 0.018
+		line_mesh.bottom_radius = 0.018
+		line_mesh.height = 2.7
+		line.mesh = line_mesh
+		line.position = Vector3(x * 0.48, -1.35, 0)
+		line.material_override = canopy_material
+		parachute_visual.add_child(line)
+	player.add_child(parachute_visual)
+	parachute_visual.visible = false
+
+func _deploy_parachute() -> void:
+	parachute_deployed = true
+	landing_in_progress = true
+	_build_parachute()
+	parachute_visual.visible = true
+	if is_instance_valid(teammate):
+		teammate.visible = false
+
+func _finish_landing() -> void:
+	landing_in_progress = false
+	parachute_deployed = false
+	if is_instance_valid(parachute_visual):
+		parachute_visual.visible = false
+	if is_instance_valid(teammate):
+		teammate.visible = true
+	message_label.text = "LANDED SAFELY! MATCH STARTED"
+	_update_hud()
+
 func _build_teammate() -> void:
 	teammate = Node3D.new()
 	teammate.name = "RescueTeammate"
@@ -331,7 +383,7 @@ func _build_teammate() -> void:
 	add_child(teammate)
 
 func _update_teammate(delta: float) -> void:
-	if not is_instance_valid(teammate) or not is_instance_valid(player):
+	if not is_instance_valid(teammate) or not is_instance_valid(player) or landing_in_progress:
 		return
 	if not player_downed:
 		var follow_position := player.global_position + Vector3(2.0, 0.0, 2.0)
@@ -806,11 +858,16 @@ func _physics_process(delta: float) -> void:
 		speed_multiplier = 2.8
 	player.velocity.x = direction.x * MOVE_SPEED * speed_multiplier
 	player.velocity.z = direction.z * MOVE_SPEED * speed_multiplier
-	if not player.is_on_floor():
-		player.velocity.y -= 20.0 * delta
+	if landing_in_progress:
+		player.velocity.y = -PARACHUTE_DESCENT_SPEED
 	else:
-		player.velocity.y = 0.0
+		if not player.is_on_floor():
+			player.velocity.y -= 20.0 * delta
+		else:
+			player.velocity.y = 0.0
 	player.move_and_slide()
+	if landing_in_progress and player.is_on_floor():
+		_finish_landing()
 	if in_vehicle and is_instance_valid(vehicle):
 		vehicle.global_position = player.global_position + Vector3(0, -0.55, 0)
 		if direction.length() > 0.1:
@@ -855,7 +912,7 @@ func _update_enemy_ai(delta: float) -> void:
 				return
 
 func _fire() -> void:
-	if game_over or not game_started or reloading or fire_timer > 0.0:
+	if game_over or not game_started or landing_in_progress or reloading or fire_timer > 0.0:
 		return
 	var weapon: Dictionary = weapon_catalog[active_weapon_index]
 	if ammo <= 0:
@@ -1025,7 +1082,7 @@ func _restart_game() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nSTATUS: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, "DOWNED" if player_downed else "ACTIVE", str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nSAFE ZONE: %.0fm\\nAIR DROP: %s\\nTEAMMATE REVIVES: %d\\nSTATUS: %s\\nLANDING: %s\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s HP %d\\nREPAIR KITS: %d\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [safe_zone_radius, "COLLECTED" if airdrop_collected else ("AVAILABLE" if airdrop_spawned else "%ds" % int(maxf(0.0, AIRDROP_SPAWN_SECONDS - airdrop_elapsed))), teammate_revives, "DOWNED" if player_downed else "ACTIVE", "PARACHUTING" if landing_in_progress else "LANDED", str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", vehicle_health, repair_kits, "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
@@ -1360,7 +1417,10 @@ func _start_match() -> void:
 	if character_selector:
 		character_selector.visible = false
 	game_started = true
-	message_label.text = "FIGHT!"
+	player.global_position = Vector3(0, 18, 8)
+	player.velocity = Vector3.ZERO
+	_deploy_parachute()
+	message_label.text = "PARACHUTE OPEN! STEER AND LAND SAFELY"
 
 
 func _activate_ability() -> void:
