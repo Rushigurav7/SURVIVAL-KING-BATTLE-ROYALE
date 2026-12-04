@@ -59,6 +59,15 @@ var weapon_catalog: Array[Dictionary] = [
 ]
 var active_weapon_index := 0
 var weapon_button: Button
+var skin_button: Button
+var gun_visual: Node3D
+var weapon_skin_index := 0
+var weapon_skins: Array[Dictionary] = [
+	{"name": "DEFAULT", "color": Color(0.16, 0.18, 0.2)},
+	{"name": "GOLD", "color": Color(0.95, 0.66, 0.12)},
+	{"name": "NEON", "color": Color(0.05, 0.85, 0.72)},
+	{"name": "CRIMSON", "color": Color(0.78, 0.08, 0.12)}
+]
 
 func _ready() -> void:
 	_load_wallet()
@@ -150,6 +159,49 @@ func _build_player() -> void:
 	player_camera.fov = NORMAL_CAMERA_FOV
 	player_camera.current = true
 	camera_pivot.add_child(player_camera)
+	_build_gun_visual()
+
+func _build_gun_visual() -> void:
+	gun_visual = Node3D.new()
+	gun_visual.name = "GunVisual"
+	gun_visual.position = Vector3(0.48, 0.05, -0.38)
+	player.add_child(gun_visual)
+	var receiver := MeshInstance3D.new()
+	var receiver_mesh := BoxMesh.new()
+	receiver_mesh.size = Vector3(0.22, 0.18, 0.62)
+	receiver.mesh = receiver_mesh
+	receiver.name = "GunReceiver"
+	gun_visual.add_child(receiver)
+	var barrel := MeshInstance3D.new()
+	var barrel_mesh := BoxMesh.new()
+	barrel_mesh.size = Vector3(0.09, 0.09, 0.48)
+	barrel.mesh = barrel_mesh
+	barrel.position = Vector3(0, 0.02, -0.48)
+	barrel.name = "GunBarrel"
+	gun_visual.add_child(barrel)
+	_apply_weapon_skin()
+
+func _cycle_weapon_skin() -> void:
+	if not game_started or game_over:
+		return
+	weapon_skin_index = (weapon_skin_index + 1) % weapon_skins.size()
+	_apply_weapon_skin()
+	message_label.text = "WEAPON SKIN: %s" % str(weapon_skins[weapon_skin_index].get("name", "DEFAULT"))
+	_update_hud()
+
+func _apply_weapon_skin() -> void:
+	if gun_visual == null:
+		return
+	var skin: Dictionary = weapon_skins[weapon_skin_index]
+	var skin_color: Color = skin.get("color", Color(0.16, 0.18, 0.2))
+	for part in gun_visual.get_children():
+		if part is MeshInstance3D:
+			var material := StandardMaterial3D.new()
+			material.albedo_color = skin_color
+			material.metallic = 0.72
+			material.roughness = 0.3
+			part.material_override = material
+
 
 func _build_enemies() -> void:
 	for i in range(ENEMY_COUNT):
@@ -274,6 +326,20 @@ func _build_hud() -> void:
 	scope_button.offset_bottom = -120
 	layer.add_child(scope_button)
 	scope_button.pressed.connect(_toggle_scope)
+
+	skin_button = Button.new()
+	skin_button.text = "SKIN"
+	skin_button.custom_minimum_size = Vector2(100, 52)
+	skin_button.anchor_left = 1.0
+	skin_button.anchor_top = 1.0
+	skin_button.anchor_right = 1.0
+	skin_button.anchor_bottom = 1.0
+	skin_button.offset_left = -255
+	skin_button.offset_top = -175
+	skin_button.offset_right = -150
+	skin_button.offset_bottom = -120
+	layer.add_child(skin_button)
+	skin_button.pressed.connect(_cycle_weapon_skin)
 
 	var reload_button := Button.new()
 	reload_button.text = "RELOAD"
@@ -605,7 +671,7 @@ func _restart_game() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nSKIN: %s\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
