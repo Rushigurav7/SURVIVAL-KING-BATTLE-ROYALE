@@ -1,19 +1,24 @@
-# SURVIVAL KING — Battle Royale
+# SURVIVAL KING — Battle Royale Prototype
 
-A Godot 4 starter for an Android-first 3D battle royale prototype.
+An Android-first 3D survival shooter prototype made with Godot 4.3.
 
-## Current prototype
-- 3D arena with a player character and simple training targets
-- Third-person camera
-- Keyboard controls for desktop testing
-- On-screen touch controls for Android
-- Health and elimination HUD
+## Playable prototype features
+- 3D arena with solid cover obstacles
+- Third-person player and on-screen touch movement controls
+- Eight enemies that chase and attack the player
+- Fire control with range, cooldown, and ammunition
+- Reload control (RELOAD button or hold R on desktop)
+- Player health, enemy eliminations, ammo and remaining-enemy HUD
+- Win condition, lose condition, and Play Again restart button
+- Desktop testing with WASD / arrow keys and Space to fire
 
-## Controls
-- Desktop: WASD / arrow keys to move, Space to fire
-- Android: use the on-screen movement and FIRE buttons
+## Android controls
+- Arrow buttons: move
+- FIRE: shoot the nearest enemy in range
+- RELOAD: refill ammunition
 
 ## Build
-Open this folder in Godot 4.3 or newer. For Android export, install the matching Godot export templates and configure an Android export preset.
+Open this project in Godot 4.3 and install the matching Android export templates. The GitHub Actions workflow builds a debug APK when the Android export pipeline succeeds.
 
-> This is a starter prototype, not yet an online 50-player game. Multiplayer matchmaking, authoritative server, networking, assets, and Android APK export still need to be implemented and tested.
+## Important status
+This is a playable single-player prototype, not a finished commercial battle royale. It does not yet include online matchmaking, a dedicated authoritative multiplayer server, 50 real networked players, character animations, sound, inventory, shrinking safe zone, or production-grade anti-cheat. These need separate implementation and testing.
