@@ -157,13 +157,14 @@ func _build_safe_zone() -> void:
 	safe_zone_visual = MeshInstance3D.new()
 	safe_zone_visual.name = "SafeZoneBoundary"
 	var ring := TorusMesh.new()
-	ring.inner_radius = 0.18
-	ring.outer_radius = 0.28
+	ring.inner_radius = 0.995
+	ring.outer_radius = 1.0
 	ring.ring_segments = 12
 	ring.rings = 64
 	safe_zone_visual.mesh = ring
 	safe_zone_visual.position = Vector3(0, 0.12, 0)
-	safe_zone_visual.scale = Vector3(SAFE_ZONE_START_RADIUS, 1.0, SAFE_ZONE_START_RADIUS)
+	safe_zone_visual.rotation_degrees.x = 90.0
+	safe_zone_visual.scale = Vector3(SAFE_ZONE_START_RADIUS, SAFE_ZONE_START_RADIUS, SAFE_ZONE_START_RADIUS)
 	var ring_material := StandardMaterial3D.new()
 	ring_material.albedo_color = Color(0.15, 0.85, 1.0, 0.8)
 	ring_material.emission_enabled = true
@@ -181,7 +182,7 @@ func _update_safe_zone(delta: float) -> void:
 	safe_zone_radius = lerpf(SAFE_ZONE_START_RADIUS, SAFE_ZONE_MIN_RADIUS, shrink_progress)
 	if is_instance_valid(safe_zone_visual):
 		var radius_scale := safe_zone_radius / SAFE_ZONE_START_RADIUS
-		safe_zone_visual.scale = Vector3(radius_scale * SAFE_ZONE_START_RADIUS, 1.0, radius_scale * SAFE_ZONE_START_RADIUS)
+		safe_zone_visual.scale = Vector3(safe_zone_radius, safe_zone_radius, safe_zone_radius)
 	var player_distance := Vector2(player.global_position.x, player.global_position.z).length()
 	if player_distance > safe_zone_radius:
 		safe_zone_damage_timer += delta
