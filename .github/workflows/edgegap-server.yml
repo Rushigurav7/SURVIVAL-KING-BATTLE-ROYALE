@@ -66,7 +66,13 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$REGISTRY_USERNAME" ] || [ -z "$REGISTRY_PASSWORD" ]; then
-            echo "Registry credentials are not configured yet; image was built but not pushed."
+            echo "Edgegap registry credentials are missing. The Linux server and Docker image were built, but no image was pushed."
+            {
+              echo "## Edgegap publish not completed"
+              echo "The Linux dedicated-server export and Docker image build completed in this runner."
+              echo "To publish, add EDGEGAP_REGISTRY_USERNAME and EDGEGAP_REGISTRY_PASSWORD as GitHub Actions secrets, plus EDGEGAP_IMAGE_REPOSITORY as a repository variable, then rerun this workflow."
+              echo "No container image is available in Edgegap yet."
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           if [ -z "$IMAGE_REPOSITORY" ]; then
@@ -76,3 +82,8 @@ jobs:
           echo "$REGISTRY_PASSWORD" | docker login registry.edgegap.com -u "$REGISTRY_USERNAME" --password-stdin
           docker tag survival-king-server:latest "registry.edgegap.com/$IMAGE_REPOSITORY:$IMAGE_TAG"
           docker push "registry.edgegap.com/$IMAGE_REPOSITORY:$IMAGE_TAG"
+          {
+            echo "## Edgegap image published"
+            echo "Image: registry.edgegap.com/$IMAGE_REPOSITORY:$IMAGE_TAG"
+            echo "UDP port: 2456"
+          } >> "$GITHUB_STEP_SUMMARY"
