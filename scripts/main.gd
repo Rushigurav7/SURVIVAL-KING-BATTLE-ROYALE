@@ -14,6 +14,10 @@ const ENEMY_ATTACK_DELAY := 1.0
 
 var player: CharacterBody3D
 var camera_pivot: Node3D
+var player_camera: Camera3D
+var scope_enabled := false
+const NORMAL_CAMERA_FOV := 75.0
+const SCOPE_CAMERA_FOV := 35.0
 var health := PLAYER_HP
 var armor := 50
 var medkits := 2
@@ -140,11 +144,12 @@ func _build_player() -> void:
 	camera_pivot = Node3D.new()
 	camera_pivot.position = Vector3(0, 2.5, 0)
 	player.add_child(camera_pivot)
-	var camera := Camera3D.new()
-	camera.position = Vector3(0, 3.0, 7.0)
-	camera.rotation_degrees.x = -15
-	camera.current = true
-	camera_pivot.add_child(camera)
+	player_camera = Camera3D.new()
+	player_camera.position = Vector3(0, 3.0, 7.0)
+	player_camera.rotation_degrees.x = -15
+	player_camera.fov = NORMAL_CAMERA_FOV
+	player_camera.current = true
+	camera_pivot.add_child(player_camera)
 
 func _build_enemies() -> void:
 	for i in range(ENEMY_COUNT):
@@ -255,6 +260,20 @@ func _build_hud() -> void:
 	ammo_button.offset_bottom = -190
 	layer.add_child(ammo_button)
 	ammo_button.pressed.connect(_pickup_ammo)
+
+	var scope_button := Button.new()
+	scope_button.text = "SCOPE x1"
+	scope_button.custom_minimum_size = Vector2(105, 52)
+	scope_button.anchor_left = 1.0
+	scope_button.anchor_top = 1.0
+	scope_button.anchor_right = 1.0
+	scope_button.anchor_bottom = 1.0
+	scope_button.offset_left = -390
+	scope_button.offset_top = -175
+	scope_button.offset_right = -275
+	scope_button.offset_bottom = -120
+	layer.add_child(scope_button)
+	scope_button.pressed.connect(_toggle_scope)
 
 	var reload_button := Button.new()
 	reload_button.text = "RELOAD"
@@ -472,6 +491,19 @@ func _switch_weapon() -> void:
 	message_label.text = "EQUIPPED: %s" % str(weapon.get("name", "WEAPON"))
 	_update_hud()
 
+func _toggle_scope() -> void:
+	if not game_started or game_over or player_camera == null:
+		return
+	scope_enabled = not scope_enabled
+	player_camera.fov = SCOPE_CAMERA_FOV if scope_enabled else NORMAL_CAMERA_FOV
+	message_label.text = "SCOPE ZOOM x2" if scope_enabled else "SCOPE OFF"
+	for child in get_children():
+		if child is CanvasLayer:
+			for control in child.get_children():
+				if control is Button and (control.text == "SCOPE x1" or control.text == "SCOPE x2"):
+					control.text = "SCOPE x2" if scope_enabled else "SCOPE x1"
+	_update_hud()
+
 func _use_medkit() -> void:
 	if not game_started or game_over or medkits <= 0 or health >= PLAYER_HP:
 		message_label.text = "NO MEDKIT NEEDED OR AVAILABLE"
@@ -573,7 +605,7 @@ func _restart_game() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
