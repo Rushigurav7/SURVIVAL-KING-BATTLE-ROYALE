@@ -57,7 +57,6 @@ jobs:
         run: docker build -t survival-king-server:latest .
 
       - name: Publish image to Edgegap registry
-        if: ${{ secrets.EDGEGAP_REGISTRY_USERNAME != '' && secrets.EDGEGAP_REGISTRY_PASSWORD != '' }}
         env:
           REGISTRY_USERNAME: ${{ secrets.EDGEGAP_REGISTRY_USERNAME }}
           REGISTRY_PASSWORD: ${{ secrets.EDGEGAP_REGISTRY_PASSWORD }}
@@ -66,6 +65,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ -z "$REGISTRY_USERNAME" ] || [ -z "$REGISTRY_PASSWORD" ]; then
+            echo "Registry credentials are not configured yet; image was built but not pushed."
+            exit 0
+          fi
           if [ -z "$IMAGE_REPOSITORY" ]; then
             echo "Set repository variable EDGEGAP_IMAGE_REPOSITORY, for example your-app/server"
             exit 1
