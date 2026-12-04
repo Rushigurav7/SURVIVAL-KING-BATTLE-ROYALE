@@ -392,10 +392,10 @@ func _build_character_selector() -> void:
 	add_child(layer)
 
 	character_selector = PanelContainer.new()
-	character_selector.anchor_left = 0.08
-	character_selector.anchor_top = 0.06
-	character_selector.anchor_right = 0.92
-	character_selector.anchor_bottom = 0.94
+	character_selector.anchor_left = 0.025
+	character_selector.anchor_top = 0.035
+	character_selector.anchor_right = 0.49
+	character_selector.anchor_bottom = 0.965
 	layer.add_child(character_selector)
 
 	var layout := VBoxContainer.new()
@@ -403,14 +403,19 @@ func _build_character_selector() -> void:
 	character_selector.add_child(layout)
 
 	var heading := Label.new()
-	heading.text = "SURVIVAL KING - CHOOSE YOUR FIGHTER"
+	heading.text = "SURVIVAL KING\nBATTLE LOBBY"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 24)
+	heading.add_theme_font_size_override("font_size", 27)
 	layout.add_child(heading)
 
 	character_status_label = Label.new()
 	character_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layout.add_child(character_status_label)
+
+	var lobby_hint := Label.new()
+	lobby_hint.text = "Choose a fighter and battle map. Your 3D fighter is previewed beside this panel."
+	lobby_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(lobby_hint)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -467,6 +472,18 @@ func _build_character_selector() -> void:
 		map_grid.add_child(map_button)
 	_update_map_status()
 
+	var lobby_actions := GridContainer.new()
+	lobby_actions.columns = 3
+	lobby_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.add_child(lobby_actions)
+	for section in ["STORE", "COLLECTION", "SETTINGS"]:
+		var section_button := Button.new()
+		section_button.text = section
+		section_button.custom_minimum_size = Vector2(95, 44)
+		section_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		section_button.pressed.connect(_open_lobby_section.bind(section))
+		lobby_actions.add_child(section_button)
+
 	var start_button := Button.new()
 	start_button.text = "START MATCH"
 	start_button.custom_minimum_size = Vector2(180, 58)
@@ -477,6 +494,21 @@ func _build_character_selector() -> void:
 	if not selected_character.is_empty():
 		_update_character_status()
 	_apply_character_look()
+
+func _open_lobby_section(section: String) -> void:
+	var dialog := AcceptDialog.new()
+	dialog.title = "SURVIVAL KING - " + section
+	match section:
+		"STORE":
+			dialog.dialog_text = "STORE\nCharacter skins and items will be added here. No purchases are active yet."
+		"COLLECTION":
+			dialog.dialog_text = "COLLECTION\nYour selected fighter: %s\nYour selected map: %s" % [str(selected_character.get("name", "Fighter")), str(selected_map.get("name", "Bermuda"))]
+		"SETTINGS":
+			dialog.dialog_text = "SETTINGS\nGame settings menu placeholder. Audio and graphics controls are not connected yet."
+	add_child(dialog)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()
 
 func _select_map(battle_map: Dictionary) -> void:
 	selected_map = battle_map
