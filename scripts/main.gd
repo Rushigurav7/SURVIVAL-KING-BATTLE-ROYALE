@@ -60,6 +60,9 @@ var weapon_catalog: Array[Dictionary] = [
 var active_weapon_index := 0
 var weapon_button: Button
 var skin_button: Button
+var vehicle_button: Button
+var vehicle: Node3D
+var in_vehicle := false
 var gun_visual: Node3D
 var weapon_skin_index := 0
 var weapon_skins: Array[Dictionary] = [
@@ -160,6 +163,64 @@ func _build_player() -> void:
 	player_camera.current = true
 	camera_pivot.add_child(player_camera)
 	_build_gun_visual()
+	_build_vehicle()
+
+func _build_vehicle() -> void:
+	vehicle = Node3D.new()
+	vehicle.name = "DriveableJeep"
+	vehicle.position = Vector3(-3.0, 0.0, 8.0)
+	var chassis := MeshInstance3D.new()
+	var chassis_mesh := BoxMesh.new()
+	chassis_mesh.size = Vector3(2.2, 0.65, 3.4)
+	chassis.mesh = chassis_mesh
+	chassis.position.y = 0.65
+	var body_material := StandardMaterial3D.new()
+	body_material.albedo_color = Color(0.12, 0.34, 0.22)
+	body_material.metallic = 0.35
+	chassis.material_override = body_material
+	vehicle.add_child(chassis)
+	var cabin := MeshInstance3D.new()
+	var cabin_mesh := BoxMesh.new()
+	cabin_mesh.size = Vector3(1.75, 0.8, 1.7)
+	cabin.mesh = cabin_mesh
+	cabin.position = Vector3(0, 1.32, -0.15)
+	var cabin_material := StandardMaterial3D.new()
+	cabin_material.albedo_color = Color(0.18, 0.25, 0.3)
+	cabin.material_override = cabin_material
+	vehicle.add_child(cabin)
+	var wheel_mesh := CylinderMesh.new()
+	wheel_mesh.top_radius = 0.38
+	wheel_mesh.bottom_radius = 0.38
+	wheel_mesh.height = 0.24
+	for x in [-1.05, 1.05]:
+		for z in [-1.05, 1.05]:
+			var wheel := MeshInstance3D.new()
+			wheel.mesh = wheel_mesh
+			wheel.rotation_degrees.z = 90
+			wheel.position = Vector3(x, 0.38, z)
+			var wheel_material := StandardMaterial3D.new()
+			wheel_material.albedo_color = Color(0.06, 0.06, 0.06)
+			wheel.material_override = wheel_material
+			vehicle.add_child(wheel)
+	add_child(vehicle)
+
+func _toggle_vehicle() -> void:
+	if not game_started or game_over or not is_instance_valid(vehicle):
+		return
+	if not in_vehicle:
+		if player.global_position.distance_to(vehicle.global_position) > 4.0:
+			message_label.text = "MOVE CLOSER TO THE JEEP"
+			return
+		in_vehicle = true
+		message_label.text = "VEHICLE ENTERED - DRIVE WITH DIRECTION BUTTONS"
+		vehicle_button.text = "EXIT VEHICLE"
+	else:
+		in_vehicle = false
+		player.global_position += Vector3(2.0, 0.0, 0.0)
+		message_label.text = "VEHICLE EXITED"
+		vehicle_button.text = "ENTER VEHICLE"
+	_update_hud()
+
 
 func _build_gun_visual() -> void:
 	gun_visual = Node3D.new()
@@ -341,6 +402,20 @@ func _build_hud() -> void:
 	layer.add_child(skin_button)
 	skin_button.pressed.connect(_cycle_weapon_skin)
 
+	vehicle_button = Button.new()
+	vehicle_button.text = "ENTER VEHICLE"
+	vehicle_button.custom_minimum_size = Vector2(130, 52)
+	vehicle_button.anchor_left = 0.0
+	vehicle_button.anchor_top = 1.0
+	vehicle_button.anchor_right = 0.0
+	vehicle_button.anchor_bottom = 1.0
+	vehicle_button.offset_left = 18
+	vehicle_button.offset_top = -250
+	vehicle_button.offset_right = 150
+	vehicle_button.offset_bottom = -195
+	layer.add_child(vehicle_button)
+	vehicle_button.pressed.connect(_toggle_vehicle)
+
 	var reload_button := Button.new()
 	reload_button.text = "RELOAD"
 	reload_button.custom_minimum_size = Vector2(100, 55)
@@ -457,6 +532,8 @@ func _physics_process(delta: float) -> void:
 	input_dir = input_dir.normalized()
 	var direction := Vector3(input_dir.x, 0, input_dir.y)
 	var speed_multiplier := 1.8 if str(selected_character.get("ability_type", "")) == "speed_burst" and ability_active_timer > 0.0 else 1.0
+	if in_vehicle:
+		speed_multiplier = 2.8
 	player.velocity.x = direction.x * MOVE_SPEED * speed_multiplier
 	player.velocity.z = direction.z * MOVE_SPEED * speed_multiplier
 	if not player.is_on_floor():
@@ -464,6 +541,10 @@ func _physics_process(delta: float) -> void:
 	else:
 		player.velocity.y = 0.0
 	player.move_and_slide()
+	if in_vehicle and is_instance_valid(vehicle):
+		vehicle.global_position = player.global_position + Vector3(0, -0.55, 0)
+		if direction.length() > 0.1:
+			vehicle.rotation.y = atan2(direction.x, direction.z)
 
 	if Input.is_action_just_pressed("ui_accept"):
 		_fire()
@@ -671,7 +752,7 @@ func _restart_game() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nSKIN: %s\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nSKIN: %s\\nVEHICLE: %s\\nSCOPE: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d / %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), str(weapon_skins[weapon_skin_index].get("name", "DEFAULT")), "DRIVING" if in_vehicle else "ON FOOT", "2X" if scope_enabled else "OFF", health, armor, ammo, reserve_ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
