@@ -20,6 +20,7 @@ var medkits := 2
 var grenades := 2
 var ammo := STARTING_AMMO
 var eliminations := 0
+var headshot_count := 0
 var enemies: Array[Node3D] = []
 var move_vector := Vector2.ZERO
 var hud_label: Label
@@ -414,8 +415,13 @@ func _fire() -> void:
 				best_distance = distance
 				closest = enemy
 	if closest != null:
-		var remaining_hp := maxi(0, int(closest.get_meta("hp", 100)) - int(weapon.get("damage", 25)))
+		var is_headshot := randf() < 0.20
+		var base_damage := int(weapon.get("damage", 25))
+		var applied_damage := base_damage * 2 if is_headshot else base_damage
+		var remaining_hp := maxi(0, int(closest.get_meta("hp", 100)) - applied_damage)
 		closest.set_meta("hp", remaining_hp)
+		if is_headshot:
+			headshot_count += 1
 		if remaining_hp <= 0:
 			if training_mode:
 				closest.set_meta("hp", 100)
@@ -426,9 +432,9 @@ func _fire() -> void:
 			eliminations += 1
 			diamonds += 10
 			_save_wallet()
-			message_label.text = "%s: TARGET ELIMINATED! +10 DIAMONDS" % str(weapon.get("name", "WEAPON"))
+			message_label.text = "%s! TARGET ELIMINATED +10 DIAMONDS" % ("HEADSHOT" if is_headshot else "BODY SHOT")
 		else:
-			message_label.text = "%s HIT! ENEMY HP: %d" % [str(weapon.get("name", "WEAPON")), remaining_hp]
+			message_label.text = "%s %s! -%d HP | ENEMY HP: %d" % [str(weapon.get("name", "WEAPON")), "HEADSHOT" if is_headshot else "BODY HIT", applied_damage, remaining_hp]
 	else:
 		message_label.text = "NO ENEMY IN RANGE"
 	if enemies.is_empty() and not training_mode:
@@ -499,7 +505,7 @@ func _restart_game() -> void:
 
 func _update_hud() -> void:
 	if hud_label:
-		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nENEMIES: %d   DIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), health, armor, ammo, medkits, grenades, eliminations, enemies.size(), diamonds]
+		hud_label.text = "SURVIVAL KING\\nWEAPON: %s\\nHP: %d   ARMOR: %d\\nAMMO: %d   MEDKIT: %d\\nGRENADES: %d   ELIMS: %d\\nHEADSHOTS: %d   ENEMIES: %d\\nDIAMONDS: %d" % [str(weapon_catalog[active_weapon_index].get("name", "WEAPON")), health, armor, ammo, medkits, grenades, eliminations, headshot_count, enemies.size(), diamonds]
 
 
 func _load_character_catalog() -> void:
